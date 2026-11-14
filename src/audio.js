@@ -1,6 +1,12 @@
 // All sound is synthesised with WebAudio: no audio files.
 export class Sfx {
-  constructor() { this.on = true; this.ctx = null; }
+  constructor() { this.on = true; this.ctx = null; this.vol = 0.7; }
+
+  /** 0..1 from the options menu (0.7 = default). */
+  set volume(v) {
+    this.vol = v;
+    if (this.master) this.master.gain.value = v * 0.7;
+  }
 
   ensure() {
     if (!this.ctx) {
@@ -8,7 +14,7 @@ export class Sfx {
       if (!AC) return null;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
+      this.master.gain.value = this.vol * 0.7;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();

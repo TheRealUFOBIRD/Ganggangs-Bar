@@ -54,7 +54,11 @@ function screen(name) {
   show('lobby', name === 'lobby');
   show('hud', name === 'game');
   document.body.classList.toggle('in-game', name === 'game');
-  if (name !== 'game' && document.pointerLockElement) document.exitPointerLock();
+  if (name !== 'game') {
+    menuOpen = false;
+    show('options', false);
+    if (document.pointerLockElement) { ignoreUnlock = true; document.exitPointerLock(); }
+  }
   if (!world) return;
   world.setMode(name === 'game' ? 'seat' : 'menu');
   if (name !== 'game') { show('picker', false); world.setupPlayers(null); }
@@ -359,35 +363,66 @@ function pickGlass(i) {
 
 $('btn-play').onclick = playSelected;
 $('btn-liar').onclick = callLiar;
-$('btn-quit').onclick = () => net.send({ t: 'leave' });
 $('btn-back').onclick = () => { show('end', false); G = null; if (lobby) { renderLobby(); screen('lobby'); } else screen('menu'); };
 
 // ---------------------------------------------------------- settings
+// Personal settings: stored in this browser only, never sent to the server,
+// so each player's choices affect only their own game.
 const toggles = {
   sound: store.get('gg-sound', '1') === '1',
   music: store.get('gg-music', '1') === '1',
+  soundVol: Number(store.get('gg-sound-vol', '70')),
+  musicVol: Number(store.get('gg-music-vol', '50')),
+  sens: Number(store.get('gg-sens', '5')),
   quality: store.get('gg-quality', 'high'),
 };
+const mouseSens = () => MOUSE_SENS * (0.25 + toggles.sens * 0.15); // 1..10, 5 = default
+
 function applySettings() {
   sfx.on = toggles.sound;
-  if (radio) radio.setOn(toggles.music);
+  sfx.volume = toggles.soundVol / 100;
+  if (radio) { radio.setVolume(toggles.musicVol / 100); radio.setOn(toggles.music); }
   if (world) world.setQuality(toggles.quality);
-  for (const b of document.querySelectorAll('[data-toggle]')) {
-    const k = b.dataset.toggle;
-    const on = k === 'quality' ? toggles.quality === 'high' : toggles[k];
-    b.classList.toggle('off', !on);
-    b.querySelector('span').textContent = k === 'quality' ? (on ? 'High' : 'Low') : on ? 'On' : 'Off';
-  }
+  $('opt-music').checked = toggles.music;
+  $('opt-sound').checked = toggles.sound;
+  $('opt-music-vol').value = toggles.musicVol;
+  $('opt-sound-vol').value = toggles.soundVol;
+  $('opt-sens').value = toggles.sens;
+  $('opt-sens-val').textContent = String(toggles.sens);
+  $('opt-music-vol').disabled = !toggles.music;
+  $('opt-sound-vol').disabled = !toggles.sound;
+  for (const b of document.querySelectorAll('[data-quality]')) b.classList.toggle('on', b.dataset.quality === toggles.quality);
 }
-for (const b of document.querySelectorAll('[data-toggle]')) {
-  b.onclick = () => {
-    const k = b.dataset.toggle;
-    if (k === 'quality') { toggles.quality = toggles.quality === 'high' ? 'low' : 'high'; store.set('gg-quality', toggles.quality); }
-    else { toggles[k] = !toggles[k]; store.set(`gg-${k}`, toggles[k] ? '1' : '0'); }
-    applySettings();
-    sfx.play('click');
-  };
+const saveSetting = (key, storeKey, value) => { toggles[key] = value; store.set(storeKey, typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); applySettings(); };
+$('opt-music').onchange = (e) => saveSetting('music', 'gg-music', e.target.checked);
+$('opt-sound').onchange = (e) => { saveSetting('sound', 'gg-sound', e.target.checked); sfx.play('click'); };
+$('opt-music-vol').oninput = (e) => saveSetting('musicVol', 'gg-music-vol', Number(e.target.value));
+$('opt-sound-vol').oninput = (e) => saveSetting('soundVol', 'gg-sound-vol', Number(e.target.value));
+$('opt-sound-vol').onchange = () => sfx.play('select');
+$('opt-sens').oninput = (e) => saveSetting('sens', 'gg-sens', Number(e.target.value));
+for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { saveSetting('quality', 'gg-quality', b.dataset.quality); sfx.play('click'); };
+
+// ----------------------------------------------------- options menu (Esc)
+let menuOpen = false;
+let ignoreUnlock = false; // we released the mouse ourselves: don't pop the menu
+function openOptions() {
+  if (menuOpen || !inGame()) return;
+  menuOpen = true;
+  show('options');
+  if (locked()) { ignoreUnlock = true; document.exitPointerLock(); }
 }
+function closeOptions() {
+  if (!menuOpen) return;
+  menuOpen = false;
+  show('options', false);
+  capture();
+}
+function releaseMouse() {
+  if (locked()) { ignoreUnlock = true; document.exitPointerLock(); }
+}
+$('btn-resume').onclick = closeOptions;
+$('btn-options').onclick = () => { sfx.play('click'); openOptions(); };
+$('btn-quit').onclick = () => { menuOpen = false; show('options', false); net.send({ t: 'leave' }); };
 
 // ----------------------------------------------------- first person
 // The camera follows the mouse directly (no button held) and you always aim
@@ -416,21 +451,33 @@ function capture() {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!inGame() || e.button !== 0) return;
+  if (!inGame() || menuOpen || e.button !== 0) return;
   interact();
   capture();
 });
 addEventListener('pointermove', (e) => {
-  if (!inGame()) return;
-  world.addLook(-e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS);
+  if (!inGame() || menuOpen) return;
+  const s = mouseSens();
+  world.addLook(-e.movementX * s, -e.movementY * s);
 });
-canvas.addEventListener('contextmenu', (e) => { if (inGame()) { e.preventDefault(); playSelected(); } });
+canvas.addEventListener('contextmenu', (e) => { if (inGame()) { e.preventDefault(); if (!menuOpen) playSelected(); } });
 document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('locked', locked());
+  // Esc while the mouse is captured: the browser releases it (the page never
+  // sees the key), so that release is what opens the menu
+  if (!locked()) {
+    if (ignoreUnlock) ignoreUnlock = false;
+    else if (inGame()) openOptions();
+  }
 });
 
 addEventListener('keydown', (e) => {
-  if (!G || e.target.tagName === 'INPUT') return;
+  if (!G) return;
+  if (e.key === 'Escape') {
+    if (menuOpen) closeOptions(); else openOptions();
+    return;
+  }
+  if (menuOpen || e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
   if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
@@ -602,7 +649,7 @@ const handlers = {
     $('end-title').textContent = won ? 'You win' : `${ev.name} wins`;
     $('end-sub').textContent = won ? 'Last one upright. The bar is yours.' : 'Better luck at the next table.';
     await wait(1.2);
-    if (document.pointerLockElement) document.exitPointerLock();
+    releaseMouse();
     show('end');
   },
 };
@@ -631,7 +678,7 @@ function frame(now) {
     const h = world.hover;
     const hot = h && ((h.type === 'card' && G.myTurn) || h.type === 'glass');
     $('crosshair').classList.toggle('hot', !!hot);
-    show('lock-hint', !locked() && G.alive[G.me]);
+    show('lock-hint', !locked() && !menuOpen && G.alive[G.me]);
   }
   requestAnimationFrame(frame);
 }
@@ -658,7 +705,7 @@ async function boot() {
   // browsers allow audio only after a gesture: switch the radio on at the first one
   const wake = () => {
     const ctx = sfx.ensure();
-    radio.start(ctx).then(() => radio.setOn(toggles.music));
+    radio.start(ctx).then(() => applySettings());
   };
   addEventListener('pointerdown', wake, { once: true });
   addEventListener('keydown', wake, { once: true });

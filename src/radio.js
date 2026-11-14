@@ -38,7 +38,7 @@ export class Radio {
       panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 0.8, maxDistance: 20,
     });
     this.gain = ctx.createGain();
-    this.gain.gain.value = this.on ? VOLUME : 0;
+    this.gain.gain.value = this.on ? VOLUME * 2 * (this.volume ?? 0.5) : 0;
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 256;
     this.bins = new Uint8Array(this.analyser.frequencyBinCount);
@@ -66,7 +66,19 @@ export class Radio {
 
   setOn(on) {
     this.on = on;
-    if (this.gain) this.gain.gain.setTargetAtTime(on ? VOLUME : 0, this.ctx.currentTime, 0.3);
+    this.applyGain();
+  }
+
+  /** 0..1 from the options menu; 0.5 is the default background level. */
+  setVolume(v) {
+    this.volume = v;
+    this.applyGain();
+  }
+
+  applyGain() {
+    if (!this.gain) return;
+    const v = this.on ? VOLUME * 2 * (this.volume ?? 0.5) : 0;
+    this.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.15);
   }
 
   /** Call every frame: moves the listener with the camera and drives the dial glow. */

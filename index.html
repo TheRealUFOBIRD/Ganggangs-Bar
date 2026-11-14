@@ -101,10 +101,7 @@
       <div class="topbar">
         <div class="round-chip"><span class="eyebrow">Round</span><b id="round-no">1</b></div>
         <span class="grow"></span>
-        <button class="chip-btn" data-toggle="music" title="Radio">Radio <span>On</span></button>
-        <button class="chip-btn" data-toggle="sound" title="Sound effects">Sound <span>On</span></button>
-        <button class="chip-btn" data-toggle="quality" title="Graphics quality">Graphics <span>High</span></button>
-        <button class="chip-btn danger" id="btn-quit" title="Leave the game">Leave</button>
+        <button class="chip-btn" id="btn-options" title="Options"><kbd>Esc</kbd> Options</button>
       </div>
 
       <div id="tags"></div>
@@ -118,7 +115,7 @@
         <div class="timer"><i id="picker-bar"></i></div>
       </div>
 
-      <div id="lock-hint" class="lock-hint hidden">Click to capture the mouse &middot; <kbd>Esc</kbd> frees it</div>
+      <div id="lock-hint" class="lock-hint hidden">Click to capture the mouse &middot; <kbd>Esc</kbd> options</div>
 
       <div class="bottom">
         <div id="me-card"></div>
@@ -134,6 +131,41 @@
         <ul id="log" class="log"></ul>
       </div>
     </section>
+
+    <!-- ============================ options (Esc) -->
+    <div id="options" class="overlay hidden">
+      <div class="panel options-panel" role="dialog" aria-labelledby="options-title">
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div class="eyebrow">Only on this device</div>
+        <h2 id="options-title">Options</h2>
+        <p class="opt-note">The game keeps running while this is open.</p>
+
+        <div class="opt-row">
+          <label class="switch"><input type="checkbox" id="opt-music"><i></i><span>Radio</span></label>
+          <input type="range" id="opt-music-vol" min="0" max="100" step="1" aria-label="Radio volume">
+        </div>
+        <div class="opt-row">
+          <label class="switch"><input type="checkbox" id="opt-sound"><i></i><span>Sound effects</span></label>
+          <input type="range" id="opt-sound-vol" min="0" max="100" step="1" aria-label="Sound effects volume">
+        </div>
+        <div class="opt-row">
+          <span class="opt-label">Graphics</span>
+          <div class="seg">
+            <button data-quality="high">High</button>
+            <button data-quality="low">Low</button>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span class="opt-label">Mouse speed <b id="opt-sens-val">5</b></span>
+          <input type="range" id="opt-sens" min="1" max="10" step="1" aria-label="Mouse sensitivity">
+        </div>
+
+        <div class="opt-actions">
+          <button id="btn-resume" class="btn primary">Back to the table</button>
+          <button class="link danger" id="btn-quit">Leave the game</button>
+        </div>
+      </div>
+    </div>
 
     <div id="end" class="overlay hidden">
       <div class="panel end-panel">
