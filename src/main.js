@@ -4,7 +4,7 @@ import { World } from './world.js';
 import { makeCardArt, RANK_INFO } from './textures.js';
 import { updateTweens, wait } from './tween.js';
 import { Net } from './net.js';
-import { Sfx, CAUGHT_LINES } from './audio.js';
+import { Sfx } from './audio.js';
 import { Radio } from './radio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -589,11 +589,12 @@ const handlers = {
     const shown = ev.cards.map((x) => RANK_INFO[x].name).join(', ');
     const who = nameOf(ev.loser);
     announce(ev.truth ? 'It was the truth' : 'Caught lying', `${shown} · ${who} ${ev.loser === G.me ? 'drink' : 'drinks'}`, ev.truth ? 'good' : 'bad');
-    // the loser complains: one random voice line. The pick is derived from the
-    // game state every client shares, so all players hear the same line.
+    // the loser complains: one random voice line, from the "caught lying" set or,
+    // if the accused told the truth, the "wrong accusation" set. The pick is
+    // derived from game state every client shares, so all players hear the same line.
     const drinksSoFar = G.drinks.reduce((a, b) => a + b, 0);
     const pick = Math.abs(Math.floor(Math.sin(G.roundNo * 12.9898 + ev.loser * 78.233 + drinksSoFar * 37.719) * 43758.5453));
-    sfx.caught(pick % CAUGHT_LINES.length);
+    sfx.drinker(pick, ev.truth);
     log(`${nameOf(ev.caller)} called ${nameOf(ev.target)}: ${ev.truth ? 'truth' : 'lie'} (${shown}).`);
     await wait(2.3);
     await world.unreveal();

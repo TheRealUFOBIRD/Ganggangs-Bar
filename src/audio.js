@@ -1,9 +1,15 @@
 // Sound effects: synthesised with WebAudio, plus a few recorded clips in assets/sfx.
 
-// Voice lines for whoever got caught and has to drink (assets/sfx/caught/*.mp3).
+// Voice lines for whoever has to drink after a liar call:
+// CAUGHT_LINES when the liar was caught (assets/sfx/caught/*.mp3),
+// WRONG_LINES when the caller accused someone who told the truth (assets/sfx/wrong/*.mp3).
 export const CAUGHT_LINES = [
   'next-time-you-are-dead', 'i-hate-you', 'damn-i-was-wrong', 'i-should-not-have-lied', 'man-this-is-fucked-up',
   'well-i-better-dont-die', 'marquis-is-black', 'why-am-i-so-bad', 'man-fuck-this-shit', 'i-hate-this-game',
+];
+export const WRONG_LINES = [
+  'man-fuck-this-shit', 'i-hate-this-game', 'next-time-you-are-dead', 'why-you-decieve-me-man',
+  'wait-he-didnt-lie', 'man-this-is-fucked-up', 'well-i-better-dont-die', 'guess-im-not-a-besser-wisser',
 ];
 
 export class Sfx {
@@ -34,16 +40,22 @@ export class Sfx {
     this.samples = {};
     const files = { liar: 'assets/sfx/liar.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
+    WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
     for (const [name, url] of Object.entries(files)) {
       fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))
         .then((buf) => { this.samples[name] = buf; }).catch(() => {});
     }
   }
 
-  /** One of the "caught, now I have to drink" voice lines (index picked by the caller). */
-  caught(index) {
+  /**
+   * One voice line for whoever has to drink (index picked by the caller).
+   * wrongCall: the caller accused someone who told the truth.
+   */
+  drinker(index, wrongCall) {
     if (!this.on || !this.ensure()) return;
-    this.sample(`caught${index % CAUGHT_LINES.length}`, 1.2);
+    const set = wrongCall ? 'wrong' : 'caught';
+    const n = wrongCall ? WRONG_LINES.length : CAUGHT_LINES.length;
+    this.sample(`${set}${index % n}`, 1.2);
   }
 
   sample(name, gain = 1) {
