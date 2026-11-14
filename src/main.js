@@ -289,7 +289,14 @@ function refreshTags() {
     tag.classList.toggle('out', !G.alive[seat]);
     tag.classList.toggle('turn', G.turn === seat);
     tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} · ${CHARACTERS[p.char].name}` : p.name) + (G.alive[seat] ? '' : ' · out');
-    tag.querySelector('.cards').textContent = G.alive[seat] ? `${G.counts[seat]} cards` : '';
+    // cards in hand, drawn as little card backs instead of a number
+    const cards = tag.querySelector('.cards');
+    const n = G.alive[seat] ? G.counts[seat] : 0;
+    if (cards.childElementCount !== n) {
+      cards.replaceChildren();
+      for (let i = 0; i < n; i++) cards.append(el('i'));
+    }
+    cards.setAttribute('aria-label', `${n} cards`);
     const shots = tag.querySelector('.shots');
     shots.replaceChildren();
     for (let i = 0; i < 6; i++) shots.append(el('i', G.gone[seat].has(i) ? 'gone' : ''));
