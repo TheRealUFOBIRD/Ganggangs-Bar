@@ -764,12 +764,13 @@ export class World {
     // "KING'S TABLE": printed flat on the felt in front of your own seat, readable
     // from where you sit. Every client places it at its own player's chair, so
     // each player only sees their own copy.
-    this.tableText = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4 * 300 / 1024), new THREE.MeshStandardMaterial({
-      transparent: true, depthWrite: false, roughness: 0.95, metalness: 0,
+    // white felt print; colour below 1 so the lamp doesn't push it into bloom
+    this.tableText = new THREE.Mesh(new THREE.PlaneGeometry(T.TABLE_TEXT.w, T.TABLE_TEXT.h), new THREE.MeshStandardMaterial({
+      transparent: true, depthWrite: false, roughness: 0.95, metalness: 0, color: new THREE.Color(0.62, 0.62, 0.62),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
     this.tableText.rotation.x = -Math.PI / 2; // lying flat, top of the text toward the centre
-    this.tableText.position.set(0, TABLE_Y + 0.002, SEAT_R - 0.9);
+    this.tableText.position.set(0, TABLE_Y + 0.002, T.TABLE_TEXT.r); // centred at its radius, toward your chair
     this.tableText.renderOrder = 1;
     this.tableText.visible = false;
     this.tableCardLight = new THREE.PointLight(0xffd090, 0, 2.2, 1.6);

@@ -13,8 +13,11 @@
 
 :root {
   --ink: #0b080c;
-  --smoke: rgba(17, 11, 15, 0.8);
-  --smoke-2: rgba(30, 20, 24, 0.72);
+  /* frosted dark glass: a thin dark tint over a strong blur of the 3D scene */
+  --smoke: rgba(14, 10, 14, 0.46);
+  --smoke-2: rgba(255, 255, 255, 0.045);
+  --glass-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.015) 38%, rgba(0, 0, 0, 0.14));
+  --glass-blur: blur(22px) saturate(1.45) brightness(0.78);
   --hair: rgba(214, 168, 79, 0.28);
   --hair-strong: rgba(214, 168, 79, 0.6);
   --brass: #d6a84f;
@@ -116,7 +119,10 @@ input::placeholder { color: var(--dim); }
 .brand { flex: 0 0 auto; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); }
 .brand-est { font: 600 13px var(--cond); letter-spacing: 0.32em; text-transform: uppercase; color: var(--brass); }
 .brand h1 {
-  margin: 6px 0 0; font: italic 900 clamp(48px, 6.2vw, 92px)/1.05 var(--serif); letter-spacing: -0.01em; white-space: nowrap; padding-right: 0.12em;
+  /* the italic G leans out of its box: pad both sides (and the descender
+     below) so the gradient-clipped text is never cut off */
+  margin: 0 0 0 -0.12em; font: italic 900 clamp(48px, 6.2vw, 92px)/1.2 var(--serif); letter-spacing: -0.01em; white-space: nowrap;
+  padding: 0.05em 0.16em 0.12em 0.12em;
   background: linear-gradient(180deg, #fff2c6 10%, var(--brass) 55%, #8a5c1c 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6));
 }
@@ -255,6 +261,23 @@ body.in-game #scene { cursor: none; }
 .picker h3 { margin: 4px 0 2px; font: 700 32px var(--cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--brass-hi); }
 .picker p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .picker .timer { width: 100%; }
+
+/* --------------------------------------------------- frosted dark glass */
+/* Every UI surface floating over the bar: dark tint, strong blur of what is
+   behind it, a faint light sheen from the top-left and a 1px glass edge. */
+.panel, .round-chip, .chip-btn, .lock-hint, .tag, #me-card .me, .picker, .bubble:not(.liar), .toast, .slot, .char, .ticket {
+  background: var(--glass-sheen), var(--smoke);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+.panel { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 30px 80px rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.1); }
+.round-chip, .chip-btn, .lock-hint, .tag, #me-card .me, .picker, .bubble:not(.liar), .toast { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 30px rgba(0, 0, 0, 0.35); }
+.slot, .char { background: var(--glass-sheen), rgba(255, 255, 255, 0.035); }
+.slot.open { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.char.mine { background: var(--glass-sheen), color-mix(in srgb, var(--c) 18%, rgba(14, 10, 14, 0.4)); }
+.ticket { background: var(--glass-sheen), rgba(214, 168, 79, 0.06); }
+.toast { color: var(--cream); border: 1px solid rgba(255, 255, 255, 0.1); }
+#options, .overlay { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+input:not([type=checkbox]) { background: rgba(0, 0, 0, 0.22); }
 
 /* ------------------------------------------------------- options (Esc) */
 .chip-btn kbd { margin-right: 4px; }

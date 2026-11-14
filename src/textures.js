@@ -372,27 +372,60 @@ export function makeCardArt() {
   return { A: cardFace('A'), K: cardFace('K'), Q: cardFace('Q'), back: cardBack() };
 }
 
-/** Label floating over the table: "KING'S TABLE". Flat, matte, no glow. */
+// Size of the round's name printed on the felt (metres) and its distance from
+// the table centre; world.js uses the same numbers to place the plane.
+export const TABLE_TEXT = { w: 0.6, h: 0.3, r: 0.34 };
+
+/**
+ * The round's name printed on the felt in front of you: white letters curved
+ * along the round table, like the table's own markings. Drawn so that the top
+ * of the canvas points to the table centre.
+ */
 export function tableLabel(rank) {
   const info = RANK_INFO[rank];
-  const [c, g] = mk(1024, 300);
-  const spacing = (px) => { if ('letterSpacing' in g) g.letterSpacing = px; };
-  // dark plate with a thin brass rule
-  g.fillStyle = 'rgba(14, 10, 12, 0.82)';
-  rr(g, 92, 36, 840, 228, 18); g.fill();
-  g.strokeStyle = 'rgba(214, 168, 79, 0.55)'; g.lineWidth = 2;
-  rr(g, 104, 48, 816, 204, 12); g.stroke();
+  const W = 1024, H = 512;
+  const [c, g] = mk(W, H);
+  const pxPerM = W / TABLE_TEXT.w;
+  const cx = W / 2, cy = H / 2 - TABLE_TEXT.r * pxPerM; // table centre, above the canvas
+
+  /** Text centred on the bottom of a circle of radius r (px) around the table centre. */
+  const arcText = (text, r, font, spacing) => {
+    g.font = font;
+    const widths = [...text].map((ch) => g.measureText(ch).width + spacing);
+    const total = widths.reduce((a, b) => a + b, 0) - spacing;
+    let a = -total / 2 / r; // angle from straight down; negative = left
+    [...text].forEach((ch, i) => {
+      const mid = a + (widths[i] - spacing) / 2 / r;
+      g.save();
+      g.translate(cx + Math.sin(mid) * r, cy + Math.cos(mid) * r);
+      g.rotate(-mid);
+      g.fillText(ch, 0, 0);
+      g.restore();
+      a += widths[i] / r;
+    });
+  };
+  const arcLine = (r, half, width) => {
+    g.lineWidth = width;
+    g.beginPath();
+    g.arc(cx, cy, r, Math.PI / 2 - half, Math.PI / 2 + half);
+    g.stroke();
+  };
+
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `600 34px ${COND}`; spacing('12px');
-  g.fillStyle = '#d6a84f';
-  g.fillText('THIS ROUND', 518, 92);
-  g.font = `700 112px ${COND}`; spacing('6px');
-  g.fillStyle = '#f3e7cf';
-  g.fillText(`${info.name.toUpperCase()}'S TABLE`, 515, 170);
-  spacing('0px');
-  // rank colour underline
-  g.fillStyle = info.css;
-  g.fillRect(412, 226, 200, 6);
+  g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  arcText('THIS ROUND', 0.285 * pxPerM, `600 30px ${COND}`, 9);
+  arcText(`${info.name.toUpperCase()}'S TABLE`, 0.345 * pxPerM, `700 92px ${COND}`, 6);
+  arcLine(0.39 * pxPerM, 0.3, 3);
+  // a soft fade of the felt-print edges so it sits in the cloth, not on it
+  g.globalCompositeOperation = 'destination-in';
+  const fade = g.createRadialGradient(cx, cy, 0.22 * pxPerM, cx, cy, 0.44 * pxPerM);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(0.12, 'rgba(0,0,0,1)');
+  fade.addColorStop(0.9, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fade; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'source-over';
   return tex(c);
 }
 
