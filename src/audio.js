@@ -12,6 +12,10 @@ export const WRONG_LINES = [
   'wait-he-didnt-lie', 'man-this-is-fucked-up', 'well-i-better-dont-die', 'guess-im-not-a-besser-wisser',
 ];
 
+// Loudness of all recorded voice clips (LIAR, claims, drink lines) relative to
+// the sound-effects volume. Was 1.2-1.3, which was far too loud.
+const VOICE = 0.4;
+
 export class Sfx {
   constructor() { this.on = true; this.ctx = null; this.vol = 0.7; }
 
@@ -52,7 +56,7 @@ export class Sfx {
   /** The spoken claim when someone lays cards, e.g. claim(2, 'Q') says "2 Queens". */
   claim(count, rank) {
     if (!this.on || !this.ensure()) return;
-    this.sample(`claim${count}${rank}`, 1.2);
+    this.sample(`claim${count}${rank}`, VOICE);
   }
 
   /**
@@ -63,7 +67,7 @@ export class Sfx {
     if (!this.on || !this.ensure()) return;
     const set = wrongCall ? 'wrong' : 'caught';
     const n = wrongCall ? WRONG_LINES.length : CAUGHT_LINES.length;
-    this.sample(`${set}${index % n}`, 1.2);
+    this.sample(`${set}${index % n}`, VOICE);
   }
 
   sample(name, gain = 1) {
@@ -111,7 +115,7 @@ export class Sfx {
       case 'select': this.tone(880, 0.05, { type: 'triangle', gain: 0.09 }); break;
       case 'turn': this.tone(587, 0.12, { type: 'triangle', gain: 0.14 }); this.tone(880, 0.2, { type: 'triangle', gain: 0.14, delay: 0.1 }); break;
       case 'liar':
-        if (!this.sample('liar', 1.3)) { this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); }
+        if (!this.sample('liar', VOICE)) { this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); }
         break;
       case 'lift': this.tone(300, 0.25, { gain: 0.06, to: 520 }); break;
       case 'gulp': for (let i = 0; i < 3; i++) this.tone(170, 0.12, { gain: 0.2, to: 90, delay: i * 0.2 }); break;
