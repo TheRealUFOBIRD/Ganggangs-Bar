@@ -1,4 +1,11 @@
-// All sound is synthesised with WebAudio: no audio files.
+// Sound effects: synthesised with WebAudio, plus a few recorded clips in assets/sfx.
+
+// Voice lines for whoever got caught and has to drink (assets/sfx/caught/*.mp3).
+export const CAUGHT_LINES = [
+  'next-time-you-are-dead', 'i-hate-you', 'damn-i-was-wrong', 'i-should-not-have-lied', 'man-this-is-fucked-up',
+  'well-i-better-dont-die', 'marquis-is-black', 'why-am-i-so-bad', 'man-fuck-this-shit', 'i-hate-this-game',
+];
+
 export class Sfx {
   constructor() { this.on = true; this.ctx = null; this.vol = 0.7; }
 
@@ -26,10 +33,17 @@ export class Sfx {
   loadSamples() {
     this.samples = {};
     const files = { liar: 'assets/sfx/liar.mp3' };
+    CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     for (const [name, url] of Object.entries(files)) {
       fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))
         .then((buf) => { this.samples[name] = buf; }).catch(() => {});
     }
+  }
+
+  /** One of the "caught, now I have to drink" voice lines (index picked by the caller). */
+  caught(index) {
+    if (!this.on || !this.ensure()) return;
+    this.sample(`caught${index % CAUGHT_LINES.length}`, 1.2);
   }
 
   sample(name, gain = 1) {
