@@ -18,9 +18,10 @@ const CARD_W = 0.063, CARD_H = 0.088, CARD_T = 0.0011;
 const CENTER = new V3(0, 0.86, 0);
 const UP = new V3(0, 1, 0);
 const DEFAULT_PITCH = -0.45;
-// first person, in character space: where your face-up cards float, and where
-// your left hand holds them from below
-const FAN_SPOT = new V3(0.0, 1.08, 0.42);
+// first person, in character space: where your face-up cards float (low, just
+// above the table edge, so you look down to check them), and where your
+// invisible left hand sits behind them
+const FAN_SPOT = new V3(0.0, 0.9, 0.36);
 const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -818,13 +819,16 @@ export class World {
     this.me = me;
     this.occupied = [false, false, false, false];
     this.charAt = [null, null, null, null];
-    this.chars.forEach((c) => { c.group.removeFromParent(); c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
+    this.chars.forEach((c) => { c.group.removeFromParent(); c.group.visible = true; c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
     const list = players || [0, 1, 2, 3].map((i) => ({ chair: i, style: i }));
     for (const p of list) {
       this.occupied[p.chair] = true;
       const c = this.chars[p.style % this.chars.length];
       this.frames[p.chair].add(c.group);
       this.charAt[p.chair] = c;
+      // Your own body is not drawn for you (it still animates invisibly, so the
+      // camera, hands and glasses follow it); everyone else sees it normally.
+      c.group.visible = p.chair !== me;
       if (p.chair === me) { c.setFirstPerson(true); c.setAngles(this.view.yaw, this.view.pitch); }
     }
     this.glasses.forEach((set, v) => set.forEach((gl) => {
@@ -965,7 +969,7 @@ export class World {
           await wait(delay);
           const card = this.makeCard(null);
           const from = new V3(0, TABLE_Y + 0.03, 0);
-          const to = c === this.me ? this.frames[c].localToWorld(new V3(0, 1.0, SEAT_R - 0.36)) : this.handOrigin(c);
+          const to = c === this.me ? this.frames[c].localToWorld(new V3(0, FAN_SPOT.y, SEAT_R - FAN_SPOT.z)) : this.handOrigin(c);
           const spin = Math.random() * 6;
           this.sfx('card');
           await tween(0.34, (t) => {
@@ -997,7 +1001,8 @@ export class World {
       await wait(0.3);
       wait(0.2 + count * 0.14).then(() => { actor.setRight('rest'); actor.leanWant = 0; });
     }
-    const from = actor ? actor.getGrip(new V3()) : fanPos || this.handOrigin(c);
+    // your own cards leave from the floating fan; others' from their hand
+    const from = fanPos || (actor ? actor.getGrip(new V3()) : this.handOrigin(c));
     this.lastPlayed = [];
     const jobs = [];
     for (let i = 0; i < count; i++) {
@@ -1259,7 +1264,7 @@ export class World {
     // ------------------------------------------- your cards and glasses
     const meChar = this.me >= 0 ? this.charAt[this.me] : null;
     if (this.myFan.visible) {
-      const anchor = meChar ? meChar.group.localToWorld(FAN_SPOT.clone()) : this.frames[this.me].localToWorld(new V3(0, 1.08, SEAT_R - 0.42));
+      const anchor = meChar ? meChar.group.localToWorld(FAN_SPOT.clone()) : this.frames[this.me].localToWorld(new V3(0, FAN_SPOT.y, SEAT_R - FAN_SPOT.z));
       this.myFan.position.lerp(anchor, damp(14, dt));
       this.myFan.lookAt(this.camera.position);
     }
