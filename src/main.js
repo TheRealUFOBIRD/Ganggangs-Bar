@@ -1,6 +1,7 @@
 // Client entry: menus, lobby, first-person controls, HUD, and the event player
 // that turns server messages into animations.
 import { World } from './world.js';
+import { ModelCharacter } from './characters.js';
 import { makeCardArt, RANK_INFO } from './textures.js';
 import { updateTweens, wait } from './tween.js';
 import { Net } from './net.js';
@@ -692,14 +693,55 @@ function frame(now) {
 }
 
 // ============================================================== start
+// ------------------------------------------------------- loading screen
+// Everything heavy happens here, before the player sees the bar: fonts, card
+// art, the four character models, sound clips, every shader and texture.
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+let loadShown = 0;
+function setLoad(frac, text) {
+  loadShown = Math.max(loadShown, Math.min(frac, 1));
+  $('loader-fill').style.width = `${(loadShown * 100).toFixed(1)}%`;
+  $('loader-pct').textContent = `${Math.round(loadShown * 100)}%`;
+  if (text) $('loader-text').textContent = text;
+}
+
 async function boot() {
+  setLoad(0.02, 'Polishing the glasses…');
   // the card art and signs are painted with the web fonts: wait for them
   const fonts = ['900 italic 64px "Playfair Display"', '900 64px "Playfair Display"', '700 32px "Barlow Condensed"', '600 32px "Barlow Condensed"'];
   await Promise.race([
     Promise.all(fonts.map((f) => document.fonts.load(f))).catch(() => {}),
     new Promise((r) => setTimeout(r, 3000)),
   ]);
+  setLoad(0.08, 'Printing the cards…');
+  await nextFrame(); await nextFrame(); // let the loading screen paint first
+
+  // model downloads report their bytes; the bar follows the total
+  const bytes = {};
+  ModelCharacter.onProgress = (url, loaded, total) => { bytes[url] = { loaded, total: total || loaded || 1 }; };
+  let clips = 0, clipsTotal = 1;
+  const sounds = sfx.prefetch((done, total) => { clips = done; clipsTotal = total; });
+
   world = new World(canvas, makeCardArt());
+  setLoad(0.18, 'Seating the regulars…');
+  const models = Promise.all(world.chars.map((c) => c.loaded));
+  let modelsDone = false;
+  models.then(() => { modelsDone = true; });
+  while (!modelsDone) {
+    const list = Object.values(bytes);
+    const got = list.reduce((a, b) => a + b.loaded, 0), all = list.reduce((a, b) => a + b.total, 0);
+    const modelFrac = list.length < world.chars.length ? got / Math.max(all, 1) * (list.length / world.chars.length) : got / Math.max(all, 1);
+    const ready = world.chars.filter((c) => c.ready).length;
+    setLoad(0.18 + 0.58 * modelFrac, `Seating the regulars… ${ready} of ${world.chars.length}`);
+    await nextFrame();
+  }
+  setLoad(0.78, 'Tuning the radio…');
+  await Promise.race([sounds, new Promise((r) => setTimeout(r, 8000))]);
+  setLoad(0.84 + 0.04 * (clips / clipsTotal), 'Lighting the lamp…');
+  world.setupPlayers(null);
+  await nextFrame();
+  await world.warmUp();
+  setLoad(1, 'Doors open');
   world.sfx = (n) => sfx.play(n);
   window.ggWorld = world; // handy in the browser console
   radio = new Radio(world);
@@ -737,12 +779,16 @@ async function boot() {
     }, 1500);
     if (params.has('fall')) setTimeout(() => world.drink(i, 2, true), 3000);
   }
+  last = performance.now();
   requestAnimationFrame(frame);
+  // reveal the bar
+  await nextFrame();
+  $('loader').classList.add('done');
+  setTimeout(() => $('loader').remove(), 900);
 }
 
 boot();
 net.connect().then(() => {
-  show('loading', false);
   net.send({ t: 'list' });
   setInterval(() => { if (!lobby && !G) net.send({ t: 'list' }); }, 5000);
   const code = new URLSearchParams(location.search).get('join');

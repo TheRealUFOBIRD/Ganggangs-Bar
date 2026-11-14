@@ -86,6 +86,9 @@ const HAND_POSE = {
 };
 
 export class ModelCharacter {
+  /** Download progress hook for the loading screen: (url, bytesLoaded, bytesTotal). */
+  static onProgress = () => {};
+
   /**
    * meshFix: { materialName: scale } for exports whose meshes lost their node
    * transform: each part is stored mirrored through the origin at its own scale.
@@ -134,7 +137,8 @@ export class ModelCharacter {
     this.group.add(this.fan);
     this.setCount(0);
 
-    this.loaded = new GLTFLoader().loadAsync(url).then((gltf) => this.setup(gltf.scene))
+    this.loaded = new GLTFLoader().loadAsync(url, (e) => ModelCharacter.onProgress(url, e.loaded, e.total))
+      .then((gltf) => this.setup(gltf.scene))
       .catch((e) => console.warn('Could not load character', url, e));
   }
 

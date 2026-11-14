@@ -40,15 +40,33 @@ export class Sfx {
   }
 
   /** Recorded sounds (assets/sfx). Until one has loaded, the synth version plays. */
-  loadSamples() {
-    this.samples = {};
+  sampleFiles() {
     const files = { liar: 'assets/sfx/liar.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
     // spoken claims: "1 King", "2 Queens", "3 Aces" ... (assets/sfx/claim/<count>-<rank>.mp3)
     for (const r of ['A', 'K', 'Q']) for (let n = 1; n <= 3; n++) files[`claim${n}${r}`] = `assets/sfx/claim/${n}-${r}.mp3`;
-    for (const [name, url] of Object.entries(files)) {
-      fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))
+    return files;
+  }
+
+  /**
+   * Download every clip up front (the loading screen waits for this). They
+   * are decoded once audio is allowed, at the first click. onEach(done, total).
+   */
+  prefetch(onEach = () => {}) {
+    this.raw = {};
+    const entries = Object.entries(this.sampleFiles());
+    let done = 0;
+    return Promise.all(entries.map(([name, url]) => fetch(url).then((r) => r.arrayBuffer())
+      .then((b) => { this.raw[name] = b; }).catch(() => {})
+      .finally(() => onEach(++done, entries.length))));
+  }
+
+  loadSamples() {
+    this.samples = {};
+    for (const [name, url] of Object.entries(this.sampleFiles())) {
+      const bytes = this.raw && this.raw[name] ? Promise.resolve(this.raw[name]) : fetch(url).then((r) => r.arrayBuffer());
+      bytes.then((b) => this.ctx.decodeAudioData(b))
         .then((buf) => { this.samples[name] = buf; }).catch(() => {});
     }
   }

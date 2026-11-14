@@ -185,7 +185,16 @@
 
     <div id="now-playing" class="now-playing"><i></i><span></span></div>
     <div id="toast" class="toast hidden"></div>
-    <div id="loading" class="loading">Unlocking the back door&hellip;</div>
+  </div>
+
+  <!-- ============================ loading screen (removed once ready) -->
+  <div id="loader" class="loader" role="progressbar" aria-label="Loading">
+    <header class="brand loader-brand">
+      <h1>Ganggang's</h1>
+      <div class="brand-bar"><span>B</span><span>A</span><span>R</span></div>
+    </header>
+    <div class="loader-track"><i id="loader-fill"></i></div>
+    <div class="loader-meta"><span id="loader-text">Polishing the glasses&hellip;</span><span id="loader-pct">0%</span></div>
   </div>
 
   <script src="dist/game.js"></script>

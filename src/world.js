@@ -779,6 +779,58 @@ export class World {
     this.labelTex = {};
   }
 
+  /**
+   * Behind the loading screen: compile every shader and upload every texture
+   * now, so nothing stutters the first time a card, label or glass appears.
+   */
+  async warmUp() {
+    const extras = [];
+    // things that are normally hidden until a round starts
+    this.myFan.visible = true;
+    this.myFanCards.forEach((fc) => { fc.pivot.visible = true; fc.card.material = [this.backMat, this.handFaceMats.A, this.edgeMat]; });
+    this.tableCard.visible = true;
+    this.tableCardMesh.material = [this.handFaceMats.K, this.handFaceMats.K, this.edgeMat];
+    for (const r of ['A', 'K', 'Q']) if (!this.labelTex[r]) this.labelTex[r] = T.tableLabel(r);
+    this.tableText.material.map = this.labelTex.A;
+    this.tableText.material.opacity = 1;
+    this.frames[0].add(this.tableText);
+    this.tableText.visible = true;
+    this.pickHalo.visible = true;
+    for (const r of ['A', 'K', 'Q']) {
+      for (const mats of [this.cardMats(r), [this.backMat, this.handFaceMats[r], this.edgeMat]]) {
+        const m = this.makeCard(null);
+        m.material = mats;
+        m.position.set(0, 1.1, 0);
+        extras.push(m);
+      }
+    }
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), this.haloMat.clone());
+    this.scene.add(halo); extras.push(halo);
+
+    // upload every texture in the scene (also the ones behind the camera)
+    const seen = new Set();
+    this.scene.traverse((o) => {
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) for (const v of Object.values(m)) if (v && v.isTexture && !seen.has(v)) { seen.add(v); this.renderer.initTexture(v); }
+    });
+    for (const t of Object.values(this.labelTex)) this.renderer.initTexture(t);
+    this.camera.updateMatrixWorld();
+    if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+    else this.renderer.compile(this.scene, this.camera);
+    // run the whole post-processing chain a few times so its passes compile too
+    for (let i = 0; i < 3; i++) {
+      this.post.render(0.016);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
+    extras.forEach((m) => this.scene.remove(m));
+    this.myFan.visible = false;
+    this.tableCard.visible = false;
+    this.tableText.visible = false;
+    this.tableText.removeFromParent();
+    this.pickHalo.visible = false;
+  }
+
   // ============================================================== utilities
   resize() {
     const w = innerWidth, h = innerHeight;

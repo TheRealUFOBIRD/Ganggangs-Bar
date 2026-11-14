@@ -262,6 +262,20 @@ body.in-game #scene { cursor: none; }
 .picker p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
 .picker .timer { width: 100%; }
 
+/* ------------------------------------------------------- loading screen */
+.loader {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px;
+  background: radial-gradient(ellipse at 50% 40%, #2a1218 0%, #120a0e 45%, #07050a 100%);
+  transition: opacity .8s ease, visibility .8s; padding: 24px;
+}
+.loader.done { opacity: 0; visibility: hidden; }
+.loader-brand { text-align: center; }
+.loader-brand .brand-bar { justify-content: center; margin-left: 0; }
+.loader-track { width: min(420px, 80vw); height: 3px; background: rgba(214, 168, 79, 0.15); overflow: hidden; }
+.loader-track i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--brass), var(--brass-hi)); box-shadow: 0 0 12px var(--brass); transition: width .25s ease-out; }
+.loader-meta { width: min(420px, 80vw); display: flex; justify-content: space-between; margin-top: -24px; font: 600 13px var(--cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+#loader-pct { color: var(--brass-hi); font-variant-numeric: tabular-nums; }
+
 /* --------------------------------------------------- frosted dark glass */
 /* Every UI surface floating over the bar: dark tint, strong blur of what is
    behind it, a faint light sheen from the top-left and a 1px glass edge. */
