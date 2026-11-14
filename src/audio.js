@@ -18,7 +18,28 @@ export class Sfx {
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.samples) this.loadSamples();
     return this.ctx;
+  }
+
+  /** Recorded sounds (assets/sfx). Until one has loaded, the synth version plays. */
+  loadSamples() {
+    this.samples = {};
+    const files = { liar: 'assets/sfx/liar.mp3' };
+    for (const [name, url] of Object.entries(files)) {
+      fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))
+        .then((buf) => { this.samples[name] = buf; }).catch(() => {});
+    }
+  }
+
+  sample(name, gain = 1) {
+    const buf = this.samples && this.samples[name];
+    if (!buf) return false;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = gain;
+    src.connect(g).connect(this.master);
+    src.start();
+    return true;
   }
 
   tone(freq, dur, { type = 'sine', gain = 0.2, to = null, delay = 0 } = {}) {
@@ -55,7 +76,9 @@ export class Sfx {
       case 'click': this.tone(660, 0.06, { type: 'triangle', gain: 0.12 }); break;
       case 'select': this.tone(880, 0.05, { type: 'triangle', gain: 0.09 }); break;
       case 'turn': this.tone(587, 0.12, { type: 'triangle', gain: 0.14 }); this.tone(880, 0.2, { type: 'triangle', gain: 0.14, delay: 0.1 }); break;
-      case 'liar': this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); break;
+      case 'liar':
+        if (!this.sample('liar', 1.3)) { this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); }
+        break;
       case 'lift': this.tone(300, 0.25, { gain: 0.06, to: 520 }); break;
       case 'gulp': for (let i = 0; i < 3; i++) this.tone(170, 0.12, { gain: 0.2, to: 90, delay: i * 0.2 }); break;
       case 'heart': for (let i = 0; i < 3; i++) { this.tone(62, 0.14, { gain: 0.5, delay: i * 0.36 }); this.tone(52, 0.16, { gain: 0.4, delay: i * 0.36 + 0.13 }); } break;
