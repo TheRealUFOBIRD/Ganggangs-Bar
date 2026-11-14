@@ -758,7 +758,8 @@ export class World {
       fragmentShader: 'uniform vec3 uColor; varying vec2 vUv; void main(){ vec2 p = (vUv - 0.5) * vec2(2.0, 1.7); float d = length(p); gl_FragColor = vec4(uColor * pow(max(1.0 - d, 0.0), 2.2) * 0.35, 1.0); }',
     }));
     halo.userData.noAO = true;
-    g.add(halo);
+    // not added: a camera-facing glow plane cut through the spinning card and
+    // lit up half of it. The card stays matte, lit only by the room.
     this.tableCardHalo = halo;
     // "KING'S TABLE": printed flat on the felt in front of your own seat, readable
     // from where you sit. Every client places it at its own player's chair, so
@@ -959,19 +960,8 @@ export class World {
   /** The round's table card rises over the table, hovers for ~5 s, then sinks away. */
   async showTableCard(rank) {
     const g = this.tableCard;
-    // both sides show the face; the far side needs a mirrored copy to read correctly
-    if (!this.mirrorFaceMats) this.mirrorFaceMats = {};
-    if (!this.mirrorFaceMats[rank]) {
-      const m = this.handFaceMats[rank].clone(); // matte, like your own hand
-      for (const key of ['map', 'emissiveMap', 'bumpMap', 'roughnessMap', 'metalnessMap']) {
-        if (!m[key]) continue;
-        const t = m[key].clone();
-        t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; t.needsUpdate = true;
-        m[key] = t;
-      }
-      this.mirrorFaceMats[rank] = m;
-    }
-    this.tableCardMesh.material = [this.mirrorFaceMats[rank], this.handFaceMats[rank], this.edgeMat];
+    // both sides show the face; each side's UVs already read correctly
+    this.tableCardMesh.material = [this.handFaceMats[rank], this.handFaceMats[rank], this.edgeMat];
     // the round's name on the felt in front of you (stays for the whole round)
     if (!this.labelTex[rank]) this.labelTex[rank] = T.tableLabel(rank);
     const text = this.tableText;
@@ -1260,7 +1250,6 @@ export class World {
       this.tableCardMesh.rotation.z = 0;
       this.tableCard.rotation.y = k * 1.1;
       this.tableCardMesh.position.y = Math.sin(k * 2.2) * 0.02;
-      this.tableCardHalo.lookAt(this.camera.position);
     }
 
     // turn ring

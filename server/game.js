@@ -26,7 +26,13 @@ export class Game {
     this.last = null;
     this.pending = null;
     this.sleepers = new Set();
-    this.players = lobby.members.map((m, seat) => ({
+    // Random seating: turn order and chairs are shuffled every game, no matter
+    // who joined the lobby first.
+    const n = lobby.members.length;
+    const base = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] }[n] || [0, 1, 2, 3];
+    const turn = rnd(4); // also rotate the whole layout, so nobody always gets the bar view
+    this.chairs = base.map((c) => (c + turn) % 4);
+    this.players = shuffle([...lobby.members]).map((m, seat) => ({
       seat,
       member: m,
       alive: true,
@@ -179,7 +185,7 @@ export class Game {
   async run() {
     this.broadcast({
       t: 'gameStart',
-      players: this.players.map((p) => ({ seat: p.seat, name: p.member.name, bot: p.member.bot, char: p.member.char })),
+      players: this.players.map((p) => ({ seat: p.seat, chair: this.chairs[p.seat], name: p.member.name, bot: p.member.bot, char: p.member.char })),
     }, (p) => ({ you: p.seat }));
     await this.sleep(1800);
 

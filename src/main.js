@@ -234,7 +234,8 @@ $('btn-copy').onclick = async () => {
 };
 
 // =============================================================== game
-const chairOf = (seat) => LAYOUT[G.n][seat];
+// the server picks the chairs (random every game); LAYOUT is only a fallback
+const chairOf = (seat) => (G.players[seat].chair ?? LAYOUT[G.n][seat]);
 const nameOf = (seat) => (seat === G.me ? 'You' : G.players[seat].name);
 
 function announce(main, sub = '', tone = '') {
