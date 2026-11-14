@@ -749,12 +749,13 @@ export class World {
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(1, 0.75, 0.35) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 uColor; varying vec2 vUv; void main(){ vec2 p = (vUv - 0.5) * vec2(2.0, 1.7); float d = length(p); gl_FragColor = vec4(uColor * pow(max(1.0 - d, 0.0), 2.2) * 1.2, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; varying vec2 vUv; void main(){ vec2 p = (vUv - 0.5) * vec2(2.0, 1.7); float d = length(p); gl_FragColor = vec4(uColor * pow(max(1.0 - d, 0.0), 2.2) * 0.35, 1.0); }',
     }));
     halo.userData.noAO = true;
     g.add(halo);
     this.tableCardHalo = halo;
-    this.tableLabel = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+    // tone-mapped and slightly below white so the bloom pass does not make it glow
+    this.tableLabel = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, color: new THREE.Color(0.9, 0.9, 0.9) }));
     this.tableLabel.scale.set(0.95, 0.28, 1);
     this.tableLabel.position.y = 0.3;
     this.tableLabel.userData.noAO = true;
@@ -948,7 +949,7 @@ export class World {
     // both sides show the face; the far side needs a mirrored copy to read correctly
     if (!this.mirrorFaceMats) this.mirrorFaceMats = {};
     if (!this.mirrorFaceMats[rank]) {
-      const m = this.faceMats[rank].clone();
+      const m = this.handFaceMats[rank].clone(); // matte, like your own hand
       for (const key of ['map', 'emissiveMap', 'bumpMap', 'roughnessMap', 'metalnessMap']) {
         if (!m[key]) continue;
         const t = m[key].clone();
@@ -957,7 +958,7 @@ export class World {
       }
       this.mirrorFaceMats[rank] = m;
     }
-    this.tableCardMesh.material = [this.mirrorFaceMats[rank], this.faceMats[rank], this.edgeMat];
+    this.tableCardMesh.material = [this.mirrorFaceMats[rank], this.handFaceMats[rank], this.edgeMat];
     if (!this.labelTex[rank]) this.labelTex[rank] = T.tableLabel(rank);
     this.tableLabel.material.map = this.labelTex[rank];
     this.tableLabel.material.needsUpdate = true;
@@ -969,13 +970,13 @@ export class World {
     await tween(0.7, (t) => {
       g.scale.setScalar(t); g.position.y = lerp(0.85, 1.12, t);
       this.tableLabel.material.opacity = t;
-      this.tableCardLight.intensity = t * 2.5;
+      this.tableCardLight.intensity = t * 0.8;
     }, ease.back);
     await wait(4.6);
     await tween(0.6, (t) => {
       g.scale.setScalar(1 - t); g.position.y = lerp(1.12, 0.85, t);
       this.tableLabel.material.opacity = 1 - t;
-      this.tableCardLight.intensity = (1 - t) * 2.5;
+      this.tableCardLight.intensity = (1 - t) * 0.8;
     }, ease.in);
     g.visible = false;
   }

@@ -372,23 +372,27 @@ export function makeCardArt() {
   return { A: cardFace('A'), K: cardFace('K'), Q: cardFace('Q'), back: cardBack() };
 }
 
-/** Big label floating over the table: "KING'S TABLE". */
+/** Label floating over the table: "KING'S TABLE". Flat, matte, no glow. */
 export function tableLabel(rank) {
   const info = RANK_INFO[rank];
   const [c, g] = mk(1024, 300);
+  const spacing = (px) => { if ('letterSpacing' in g) g.letterSpacing = px; };
+  // dark plate with a thin brass rule
+  g.fillStyle = 'rgba(14, 10, 12, 0.82)';
+  rr(g, 92, 36, 840, 228, 18); g.fill();
+  g.strokeStyle = 'rgba(214, 168, 79, 0.55)'; g.lineWidth = 2;
+  rr(g, 104, 48, 816, 204, 12); g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `600 44px ${COND}`;
-  if ('letterSpacing' in g) g.letterSpacing = '16px';
-  g.fillStyle = 'rgba(255,240,210,0.85)';
-  g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 14;
-  g.fillText('THIS ROUND', 520, 62);
-  if ('letterSpacing' in g) g.letterSpacing = '0px';
-  g.font = `italic 900 136px ${SERIF}`;
-  g.shadowColor = info.css; g.shadowBlur = 36;
-  g.fillStyle = foilGradient(g, 200, 100, 820, 260);
-  g.fillText(`${info.name}'s Table`, 512, 178);
-  g.shadowBlur = 0;
-  g.lineWidth = 2; g.strokeStyle = 'rgba(60,30,0,0.6)'; g.strokeText(`${info.name}'s Table`, 512, 178);
+  g.font = `600 34px ${COND}`; spacing('12px');
+  g.fillStyle = '#d6a84f';
+  g.fillText('THIS ROUND', 518, 92);
+  g.font = `700 112px ${COND}`; spacing('6px');
+  g.fillStyle = '#f3e7cf';
+  g.fillText(`${info.name.toUpperCase()}'S TABLE`, 515, 170);
+  spacing('0px');
+  // rank colour underline
+  g.fillStyle = info.css;
+  g.fillRect(412, 226, 200, 6);
   return tex(c);
 }
 
