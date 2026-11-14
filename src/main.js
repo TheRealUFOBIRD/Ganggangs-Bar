@@ -389,14 +389,15 @@ for (const b of document.querySelectorAll('[data-toggle]')) {
 }
 
 // ----------------------------------------------------- first person
+// The camera follows the mouse directly (no button held) and you always aim
+// with the dot in the middle of the screen. The first click also captures the
+// mouse (pointer lock) so it can't leave the window; if the browser refuses
+// (e.g. inside a preview iframe), plain mouse movement still steers.
 const canvas = $('scene');
-let drag = null;
 const locked = () => document.pointerLockElement === canvas;
 const inGame = () => G && world && world.mode === 'seat';
 
-function aimToNdc(x, y) { world.aim.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); }
-
-/** Click on whatever the crosshair (or cursor) is on. Returns true if it did something. */
+/** Act on whatever the crosshair points at. Returns true if it did something. */
 function interact() {
   const h = world.hover;
   if (!h) return false;
@@ -405,40 +406,26 @@ function interact() {
   return false;
 }
 
+function capture() {
+  if (locked() || !canvas.requestPointerLock) return;
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && p.catch) p.catch(() => {});
+  } catch { /* not allowed here: free mouse movement still works */ }
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   if (!inGame() || e.button !== 0) return;
-  if (locked()) { interact(); return; }
-  drag = { x: e.clientX, y: e.clientY, moved: false };
-});
-addEventListener('pointerup', (e) => {
-  if (!drag) return;
-  const wasDrag = drag.moved;
-  drag = null;
-  if (wasDrag || !inGame()) return;
-  aimToNdc(e.clientX, e.clientY);
-  world.hover = world.pickAt(world.aim);
-  if (!interact()) canvas.requestPointerLock?.()?.catch?.(() => {});
+  interact();
+  capture();
 });
 addEventListener('pointermove', (e) => {
   if (!inGame()) return;
-  if (locked()) {
-    world.addLook(-e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS);
-    return;
-  }
-  aimToNdc(e.clientX, e.clientY);
-  if (drag) {
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (drag.moved || Math.hypot(dx, dy) > 4) {
-      drag.moved = true;
-      world.addLook(-dx * MOUSE_SENS * 1.4, -dy * MOUSE_SENS * 1.4);
-      drag.x = e.clientX; drag.y = e.clientY;
-    }
-  }
+  world.addLook(-e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS);
 });
 canvas.addEventListener('contextmenu', (e) => { if (inGame()) { e.preventDefault(); playSelected(); } });
 document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('locked', locked());
-  if (locked()) world.aim.set(0, 0);
 });
 
 addEventListener('keydown', (e) => {

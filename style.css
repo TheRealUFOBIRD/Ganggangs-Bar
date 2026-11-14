@@ -189,7 +189,8 @@ input::placeholder { color: var(--dim); }
 .chip-btn.danger { color: var(--red); }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; display: none; }
-body.in-game.locked #crosshair { display: block; }
+body.in-game #crosshair { display: block; }
+body.in-game #scene { cursor: none; }
 #crosshair i { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55); transition: all .12s; }
 #crosshair.hot i { width: 20px; height: 20px; margin: -10px 0 0 -10px; background: transparent; border: 2px solid var(--teal); box-shadow: 0 0 12px rgba(61, 245, 224, 0.6); }
 .lock-hint { position: absolute; left: 16px; bottom: 96px; font: 600 13px var(--cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: var(--smoke); border: 1px solid var(--hair); padding: 7px 14px; white-space: nowrap; }

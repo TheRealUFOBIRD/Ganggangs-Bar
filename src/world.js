@@ -126,6 +126,16 @@ export class World {
     for (const k of ['A', 'K', 'Q']) {
       this.faceMats[k] = surfaceMat(art[k], { emissive: 0xffffff, emissiveMap: T.tex(art[k].color), emissiveIntensity: 0.08 });
     }
+    // Your own hand gets a matte, evenly lit version: it floats right under
+    // the table lamp, and the glossy foil would reflect it straight at you.
+    this.handFaceMats = {};
+    for (const k of ['A', 'K', 'Q']) {
+      const t = T.tex(art[k].color);
+      this.handFaceMats[k] = std({
+        map: t, color: new THREE.Color(0.42, 0.42, 0.42), roughness: 0.92, metalness: 0,
+        emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.2, envMapIntensity: 0.3,
+      });
+    }
     this.edgeMat = std({ color: 0xe8dcc0, roughness: 0.7 });
     this.cardGeo = cardGeometry(CARD_W, CARD_H, CARD_T, 0.0045);
     this.fanMat = [this.backMat, this.backMat, this.edgeMat];
@@ -713,8 +723,10 @@ export class World {
     for (let i = 0; i < 5; i++) {
       const pivot = new THREE.Group();
       const card = new THREE.Mesh(this.cardGeo, this.cardMats('A'));
-      card.rotation.x = -Math.PI / 2; // face toward +z (the eye), long side up
-      card.scale.setScalar(1.3);
+      // face toward +z (the eye), long side up; the extra half turn in the
+      // card's own plane keeps the picture upright (top of the art at the top)
+      card.rotation.set(-Math.PI / 2, Math.PI, 0);
+      card.scale.setScalar(1.5);
       card.userData.card = i;
       card.castShadow = true;
       pivot.add(card);
@@ -730,7 +742,7 @@ export class World {
     g.position.set(0, 1.12, 0);
     g.visible = false;
     this.tableCardMesh = new THREE.Mesh(this.cardGeo, this.cardMats('A'));
-    this.tableCardMesh.rotation.x = -Math.PI / 2;
+    this.tableCardMesh.rotation.set(-Math.PI / 2, Math.PI, 0); // upright, see buildMyFan
     this.tableCardMesh.scale.setScalar(3.4);
     g.add(this.tableCardMesh);
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderMaterial({
@@ -873,11 +885,11 @@ export class World {
       fc.pivot.visible = i < n;
       if (i >= n) return;
       // per-card materials so one card can glow when hovered or selected
-      const face = this.faceMats[ranks[i]].clone();
+      const face = this.handFaceMats[ranks[i]].clone();
       fc.card.material = [this.backMat, face, this.edgeMat];
       fc.face = face;
-      fc.pivot.rotation.z = -(i - (n - 1) / 2) * 0.17;
-      fc.pivot.position.set((i - (n - 1) / 2) * 0.012, 0, i * 0.0035);
+      fc.pivot.rotation.z = -(i - (n - 1) / 2) * 0.16;
+      fc.pivot.position.set((i - (n - 1) / 2) * 0.02, 0, i * 0.0035);
       fc.lift = 0; fc.glow = 0;
     });
     if (n) {
@@ -933,7 +945,19 @@ export class World {
   /** The round's table card rises over the table, hovers for ~5 s, then sinks away. */
   async showTableCard(rank) {
     const g = this.tableCard;
-    this.tableCardMesh.material = [this.faceMats[rank], this.faceMats[rank], this.edgeMat];
+    // both sides show the face; the far side needs a mirrored copy to read correctly
+    if (!this.mirrorFaceMats) this.mirrorFaceMats = {};
+    if (!this.mirrorFaceMats[rank]) {
+      const m = this.faceMats[rank].clone();
+      for (const key of ['map', 'emissiveMap', 'bumpMap', 'roughnessMap', 'metalnessMap']) {
+        if (!m[key]) continue;
+        const t = m[key].clone();
+        t.wrapS = THREE.RepeatWrapping; t.repeat.x = -1; t.offset.x = 1; t.needsUpdate = true;
+        m[key] = t;
+      }
+      this.mirrorFaceMats[rank] = m;
+    }
+    this.tableCardMesh.material = [this.mirrorFaceMats[rank], this.faceMats[rank], this.edgeMat];
     if (!this.labelTex[rank]) this.labelTex[rank] = T.tableLabel(rank);
     this.tableLabel.material.map = this.labelTex[rank];
     this.tableLabel.material.needsUpdate = true;
@@ -1279,8 +1303,9 @@ export class World {
         fc.glow = lerp(fc.glow, sel ? 1 : hot ? 0.5 : 0, damp(16, dt));
         fc.card.position.y = 0.055 + fc.lift;
         if (fc.face) {
-          fc.face.emissive.setRGB(0.3 + fc.glow * 0.2, 1, 0.85);
-          fc.face.emissiveIntensity = 0.08 + fc.glow * 0.25;
+          // white normally, a teal tint when aimed at or selected
+          fc.face.emissive.setRGB(lerp(1, 0.4, fc.glow), 1, lerp(1, 0.9, fc.glow));
+          fc.face.emissiveIntensity = 0.2 + fc.glow * 0.16;
         }
       });
     }
