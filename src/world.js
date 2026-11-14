@@ -1,5 +1,9 @@
-// The 3D bar: room, table, characters, cards, glasses and every animation.
-// The world knows nothing about rules; game code calls its methods.
+// The 3D bar: room, furniture, table, characters, cards, glasses, the
+// first-person camera and every animation. The world knows nothing about
+// rules; game code (main.js) calls its methods.
+//
+// Chairs: 0..3 around the table. Chair c sits in frames[c], which is rotated
+// by -c * 90deg. Chair 0 is at +z and faces the bar (-z).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as T from './textures.js';
@@ -10,25 +14,68 @@ import { ModelCharacter } from './characters.js';
 const V3 = THREE.Vector3;
 const TABLE_Y = 0.78;
 const SEAT_R = 1.24;
-const CARD_W = 0.064, CARD_H = 0.09, CARD_T = 0.0012;
+const CARD_W = 0.063, CARD_H = 0.088, CARD_T = 0.0011;
 const CENTER = new V3(0, 0.86, 0);
+const UP = new V3(0, 1, 0);
+const DEFAULT_PITCH = -0.45;
+// first person, in character space: where your face-up cards float, and where
+// your left hand holds them from below
+const FAN_SPOT = new V3(0.0, 1.08, 0.42);
+const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
+const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
 
-// ===================================================================== world
+/**
+ * A playing card with rounded corners. Lies flat: back on +y, face on -y,
+ * long side along z. Groups: 0 = back, 1 = face, 2 = edge.
+ */
+function cardGeometry(w, h, t, r) {
+  const s = new THREE.Shape();
+  const x0 = -w / 2, y0 = -h / 2;
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x0 + w - r, y0); s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+  s.lineTo(x0 + w, y0 + h - r); s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+  s.lineTo(x0 + r, y0 + h); s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+  s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 4 });
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  const capCount = g.groups[0].count; // bottom cap, then top cap
+  for (let i = 0; i < capCount; i++) {
+    const top = pos.getZ(i) > t / 2;
+    let u = (pos.getX(i) + w / 2) / w;
+    const v = (pos.getY(i) + h / 2) / h;
+    if (!top) u = 1 - u; // the face is seen from the other side
+    uv.setXY(i, u, v);
+  }
+  g.clearGroups();
+  g.addGroup(0, capCount / 2, 1);           // bottom cap (z = 0): face
+  g.addGroup(capCount / 2, capCount / 2, 0); // top cap (z = t): back
+  g.addGroup(capCount, pos.count - capCount, 2);
+  g.translate(0, 0, -t / 2);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
 export class World {
-  constructor(canvas, cardCanvases) {
+  constructor(canvas, cardArt) {
     this.canvas = canvas;
     this.time = 0;
     this.mode = 'menu';
-    this.mouse = new THREE.Vector2();
-    this.focus = CENTER.clone();
-    this.lookNow = CENTER.clone();
-    this.turnView = -1;
+    this.me = -1;
+    this.turnChair = -1;
     this.pile = [];
     this.lastPlayed = [];
     this.halos = [];
     this.sfx = () => {};
+    // first-person view (radians, relative to facing the table)
+    this.view = { yaw: 0, pitch: DEFAULT_PITCH };
+    this.aim = new THREE.Vector2(0, 0); // NDC point used for picking
+    this.hover = null;                  // { type: 'card'|'glass', index }
+    this.selectable = false;
+    this.selected = new Set();
+    this.myHand = [];
+    this.raycaster = new THREE.Raycaster();
 
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true;
@@ -38,80 +85,53 @@ export class World {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x07060b);
-    this.scene.fog = new THREE.FogExp2(0x0a0812, 0.055);
+    this.scene.fog = new THREE.FogExp2(0x0a0812, 0.045);
     const pmrem = new THREE.PMREMGenerator(r);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.2;
 
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.05, 40);
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.03, 40);
     this.camera.position.set(2.6, 1.8, 2.2);
+    this.camLook = new V3(0, 1, 0);
 
-    this.tex = T.cardTextures(cardCanvases);
-    this.buildMaterials();
+    this.buildMaterials(cardArt);
     this.buildRoom();
+    this.buildFurniture();
     this.buildTable();
     this.buildLights();
     this.buildSeats();
     this.buildFx();
+    this.buildMyFan();
+    this.buildTableCard();
 
     this.post = createPost(r, this.scene, this.camera);
     this.quality = 'high';
     this.resize();
     addEventListener('resize', () => this.resize());
-    addEventListener('pointermove', (e) => {
-      this.mouse.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
-      if (this.pick) this.pick.hover = this.glassAt(e.clientX, e.clientY);
-      canvas.style.cursor = this.pick && this.pick.hover >= 0 ? 'pointer' : '';
+  }
+
+  // ================================================================= build
+  buildMaterials(art) {
+    const surfaceMat = (side, extra = {}) => std({
+      map: T.tex(side.color),
+      bumpMap: T.tex(side.surface, null, true), bumpScale: 1.2,
+      roughnessMap: T.tex(side.surface, null, true), roughness: 1,
+      metalnessMap: T.tex(side.surface, null, true), metalness: 1,
+      envMapIntensity: 3.5,
+      ...extra,
     });
-    canvas.addEventListener('pointerdown', (e) => {
-      if (!this.pick) return;
-      const k = this.glassAt(e.clientX, e.clientY);
-      if (k >= 0) this.pick.onPick(k);
-    });
-  }
-
-  // ----------------------------------------------- choosing a glass to drink
-  /** Let the local player click one of their own glasses. */
-  startPick(remaining, onPick) {
-    this.pick = { remaining: new Set(remaining), hover: -1, onPick };
-    this.focus.set(0, 0.2, 1.0); // glance down at your own shots
-  }
-
-  stopPick() {
-    if (!this.pick) return;
-    this.pick = null;
-    this.canvas.style.cursor = '';
-    this.pickHalo.visible = false;
-    this.focus.copy(CENTER);
-  }
-
-  /** Index of the pickable glass under a screen point, or -1. */
-  glassAt(x, y) {
-    let best = -1, bestD = 46 * innerHeight / 720;
-    const p = new V3();
-    this.glasses[0].forEach((gl, k) => {
-      if (!this.pick.remaining.has(k)) return;
-      p.copy(gl.home); p.y += 0.03;
-      this.frames[0].localToWorld(p).project(this.camera);
-      const d = Math.hypot((p.x * 0.5 + 0.5) * innerWidth - x, (-p.y * 0.5 + 0.5) * innerHeight - y);
-      if (d < bestD) { bestD = d; best = k; }
-    });
-    return best;
-  }
-
-  // ------------------------------------------------------------------ build
-  buildMaterials() {
-    const edge = std({ color: 0xe9e3d6, roughness: 0.7 });
-    const face = (k) => std({ map: this.tex[k], roughness: 0.48, emissive: 0xffffff, emissiveMap: this.tex[k], emissiveIntensity: 0.16 });
-    this.cardGeo = new THREE.BoxGeometry(CARD_W, CARD_T, CARD_H);
-    this.backMat = face('back');
-    this.faceMats = { A: face('A'), K: face('K'), Q: face('Q'), J: face('J') };
-    this.edgeMat = edge;
-    this.fanMat = [edge, edge, this.backMat, this.backMat, edge, edge];
+    this.backMat = surfaceMat(art.back);
+    this.faceMats = {};
+    for (const k of ['A', 'K', 'Q']) {
+      this.faceMats[k] = surfaceMat(art[k], { emissive: 0xffffff, emissiveMap: T.tex(art[k].color), emissiveIntensity: 0.08 });
+    }
+    this.edgeMat = std({ color: 0xe8dcc0, roughness: 0.7 });
+    this.cardGeo = cardGeometry(CARD_W, CARD_H, CARD_T, 0.0045);
+    this.fanMat = [this.backMat, this.backMat, this.edgeMat];
   }
 
   cardMats(rank) {
-    return [this.edgeMat, this.edgeMat, this.backMat, rank ? this.faceMats[rank] : this.backMat, this.edgeMat, this.edgeMat];
+    return [this.backMat, rank ? this.faceMats[rank] : this.backMat, this.edgeMat];
   }
 
   makeCard(rank) {
@@ -121,48 +141,62 @@ export class World {
     return m;
   }
 
+  add(geo, mat, x, y, z, parent = this.scene) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+
+  glow(color, k = 2) {
+    return new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), toneMapped: false });
+  }
+
   buildRoom() {
-    const s = this.scene;
-    const add = (geo, mat, x, y, z, shadow = true) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.receiveShadow = true; m.castShadow = shadow;
-      s.add(m);
-      return m;
-    };
+    const add = this.add.bind(this);
     const floorMat = std({ map: T.woodTexture('#3a2418', '#120a06', 8, [5, 4]), roughness: 0.42, metalness: 0.05 });
-    add(new THREE.PlaneGeometry(9, 7), floorMat, 0, 0, -0.1, false).rotation.x = -Math.PI / 2;
-    const rug = add(new THREE.CircleGeometry(2.05, 64), std({ map: T.rugTexture(), roughness: 0.95 }), 0, 0.006, 0, false);
-    rug.rotation.x = -Math.PI / 2;
+    add(new THREE.PlaneGeometry(9, 7), floorMat, 0, 0, -0.1).rotation.x = -Math.PI / 2;
+    add(new THREE.CircleGeometry(2.05, 64), std({ map: T.rugTexture(), roughness: 0.95 }), 0, 0.006, 0).rotation.x = -Math.PI / 2;
 
     const wallMat = std({ map: T.brickTexture(), roughness: 0.9 });
-    add(new THREE.PlaneGeometry(9, 3.3), wallMat, 0, 1.65, -3.6, false);
-    add(new THREE.PlaneGeometry(9, 3.3), wallMat, 0, 1.65, 3.4, false).rotation.y = Math.PI;
-    add(new THREE.PlaneGeometry(7, 3.3), wallMat, -4.5, 1.65, -0.1, false).rotation.y = Math.PI / 2;
-    add(new THREE.PlaneGeometry(7, 3.3), wallMat, 4.5, 1.65, -0.1, false).rotation.y = -Math.PI / 2;
-    add(new THREE.PlaneGeometry(9, 7), std({ color: 0x0c0a10, roughness: 1 }), 0, 3.3, -0.1, false).rotation.x = Math.PI / 2;
-    // wainscot along the walls
+    add(new THREE.PlaneGeometry(9, 3.3), wallMat, 0, 1.65, -3.6);
+    add(new THREE.PlaneGeometry(9, 3.3), wallMat, 0, 1.65, 3.4).rotation.y = Math.PI;
+    add(new THREE.PlaneGeometry(7, 3.3), wallMat, -4.5, 1.65, -0.1).rotation.y = Math.PI / 2;
+    add(new THREE.PlaneGeometry(7, 3.3), wallMat, 4.5, 1.65, -0.1).rotation.y = -Math.PI / 2;
+    add(new THREE.PlaneGeometry(9, 7), std({ color: 0x0c0a10, roughness: 1 }), 0, 3.3, -0.1).rotation.x = Math.PI / 2;
+    // wainscot
     const panel = std({ map: T.woodTexture('#2a1a14', '#0c0705', 14, [6, 1]), roughness: 0.6 });
     add(new THREE.BoxGeometry(9, 1, 0.06), panel, 0, 0.5, -3.57);
+    add(new THREE.BoxGeometry(9, 1, 0.06), panel, 0, 0.5, 3.37);
     add(new THREE.BoxGeometry(0.06, 1, 7), panel, -4.47, 0.5, -0.1);
     add(new THREE.BoxGeometry(0.06, 1, 7), panel, 4.47, 0.5, -0.1);
+    // ceiling pipes
+    const pipe = std({ color: 0x3a3532, roughness: 0.4, metalness: 0.8 });
+    for (const z of [-1.2, 1.6]) add(new THREE.CylinderGeometry(0.05, 0.05, 9, 12), pipe, 0, 3.1, z).rotation.z = Math.PI / 2;
 
     // the bar
-    const barWood = std({ map: T.woodTexture('#4a2c1c', '#150b06', 10, [3, 1]), roughness: 0.4 });
-    add(new THREE.BoxGeometry(4.6, 1.02, 0.55), barWood, 0, 0.51, -2.55);
+    const barWood = this.barWood = std({ map: T.woodTexture('#4a2c1c', '#150b06', 10, [3, 1]), roughness: 0.4 });
+    add(new THREE.BoxGeometry(4.6, 1.02, 0.55), barWood, 0, 0.51, -2.55).castShadow = true;
     add(new THREE.BoxGeometry(4.8, 0.06, 0.72), std({ color: 0x1a1210, roughness: 0.18, metalness: 0.3 }), 0, 1.05, -2.5);
-    const strip = add(new THREE.BoxGeometry(4.5, 0.02, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2ff3e0).multiplyScalar(2), toneMapped: false }), 0, 0.98, -2.26, false);
-    strip.userData.noAO = true;
+    add(new THREE.BoxGeometry(4.5, 0.02, 0.02), this.glow(0x2ff3e0), 0, 0.98, -2.26).userData.noAO = true;
+    const leather = std({ map: T.leatherTexture('#5a1c26'), roughness: 0.5 });
+    const chrome = this.chrome = std({ color: 0x9a9a9a, roughness: 0.25, metalness: 1 });
     for (let i = 0; i < 4; i++) {
       const x = -1.65 + i * 1.1;
-      add(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 24), std({ color: 0x5a1c26, roughness: 0.5 }), x, 0.74, -1.95);
-      add(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 10), std({ color: 0x999999, roughness: 0.25, metalness: 1 }), x, 0.37, -1.95);
-      add(new THREE.CylinderGeometry(0.16, 0.18, 0.025, 24), std({ color: 0x888888, roughness: 0.3, metalness: 1 }), x, 0.013, -1.95);
+      add(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 24), leather, x, 0.74, -1.95);
+      add(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 10), chrome, x, 0.37, -1.95);
+      add(new THREE.CylinderGeometry(0.16, 0.18, 0.025, 24), chrome, x, 0.013, -1.95);
+    }
+    // beer taps on the counter
+    for (let i = 0; i < 3; i++) {
+      const x = 0.9 + i * 0.16;
+      add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 8), chrome, x, 1.19, -2.6);
+      add(new THREE.CylinderGeometry(0.018, 0.012, 0.1, 8), std({ color: [0x7a1f2b, 0x1f4f8a, 0xc49a2a][i], roughness: 0.5 }), x, 1.34, -2.6);
     }
 
     // back shelves with bottles
-    const back = add(new THREE.PlaneGeometry(4.3, 1.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.42, 0.14).multiplyScalar(0.55), toneMapped: false }), 0, 1.95, -3.56, false);
-    back.userData.noAO = true;
+    add(new THREE.PlaneGeometry(4.3, 1.6), this.glow(new THREE.Color(1.0, 0.42, 0.14), 0.55), 0, 1.95, -3.56).userData.noAO = true;
     const profile = [[0, 0], [0.04, 0], [0.042, 0.15], [0.016, 0.21], [0.016, 0.29], [0.02, 0.3], [0, 0.3]].map((p) => new THREE.Vector2(p[0], p[1]));
     const bottleMat = new THREE.MeshPhysicalMaterial({ roughness: 0.08, transparent: true, opacity: 0.86, envMapIntensity: 2.5 });
     const bottles = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 16), bottleMat, 54);
@@ -182,8 +216,7 @@ export class World {
         n++;
       }
     }
-    bottles.castShadow = false;
-    s.add(bottles);
+    this.scene.add(bottles);
 
     // neon sign
     this.neonMat = new THREE.ShaderMaterial({
@@ -204,15 +237,243 @@ export class World {
     const neon = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.9), this.neonMat);
     neon.position.set(0, 2.83, -3.54);
     neon.userData.noAO = true;
-    s.add(neon);
+    this.scene.add(neon);
+  }
 
-    // framed posters on the side walls
-    const frame = std({ color: 0x1a1412, roughness: 0.5 });
-    [[-4.44, 1.9, -1.4, 0x2ff3e0], [-4.44, 1.9, 1.2, 0xff3d81], [4.44, 1.9, -1.4, 0xffb23e], [4.44, 1.9, 1.2, 0xa57bff]].forEach(([x, y, z, c]) => {
-      add(new THREE.BoxGeometry(0.05, 0.9, 0.66), frame, x, y, z);
-      const art = add(new THREE.PlaneGeometry(0.54, 0.78), std({ color: c, roughness: 0.6, emissive: c, emissiveIntensity: 0.12 }), x + (x < 0 ? 0.03 : -0.03), y, z, false);
-      art.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+  /** Neon-style text plane (additive, no AO). */
+  neonPlane(texture, w, h, x, y, z, rotY) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+      color: new THREE.Color(1.4, 1.4, 1.4),
+    }));
+    m.position.set(x, y, z); m.rotation.y = rotY; m.userData.noAO = true;
+    this.scene.add(m);
+    return m;
+  }
+
+  /** Framed picture on a wall. rotY: PI for the front wall, +-PI/2 for side walls. */
+  picture(texture, w, h, x, y, z, rotY, frameColor = 0x1a1412) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z); g.rotation.y = rotY;
+    this.add(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.04), std({ color: frameColor, roughness: 0.45, metalness: 0.2 }), 0, 0, 0, g);
+    this.add(new THREE.PlaneGeometry(w, h), std({ map: texture, roughness: 0.55, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.1 }), 0, 0, 0.021, g);
+    this.scene.add(g);
+    return g;
+  }
+
+  buildFurniture() {
+    const add = this.add.bind(this);
+    const darkWood = std({ map: T.woodTexture('#3b2216', '#120804', 6, [1, 1]), roughness: 0.45 });
+    const brass = std({ color: 0xc9a14a, roughness: 0.3, metalness: 1 });
+    const blackMetal = std({ color: 0x1b1a1e, roughness: 0.4, metalness: 0.7 });
+    const oxblood = std({ map: T.leatherTexture('#4e1220'), roughness: 0.45 });
+
+    // ------------------------------------------------ front wall (z = 3.4)
+    // door with frosted window, brass handle and an exit sign
+    const door = new THREE.Group(); door.position.set(-1.3, 0, 3.36); door.rotation.y = Math.PI;
+    add(new THREE.BoxGeometry(1.1, 2.3, 0.08), darkWood, 0, 1.15, 0, door);
+    add(new THREE.BoxGeometry(0.94, 2.16, 0.05), std({ color: 0x2a160d, roughness: 0.5 }), 0, 1.08, 0.04, door);
+    add(new THREE.PlaneGeometry(0.6, 0.8), std({ map: T.frostedTexture(), roughness: 0.2, emissive: 0xffc488, emissiveIntensity: 0.25 }), 0, 1.55, 0.068, door);
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 10), brass, 0.36, 1.05, 0.1, door);
+    add(new THREE.BoxGeometry(0.5, 0.18, 0.06), std({ map: T.exitSignTexture(), emissive: 0xffffff, emissiveMap: T.exitSignTexture(), emissiveIntensity: 1.6 }), 0, 2.48, 0.03, door);
+    this.scene.add(door);
+    // coat rack
+    const rack = new THREE.Group(); rack.position.set(-2.4, 0, 3.05);
+    add(new THREE.CylinderGeometry(0.025, 0.03, 1.8, 10), darkWood, 0, 0.9, 0, rack);
+    add(new THREE.CylinderGeometry(0.2, 0.22, 0.04, 20), darkWood, 0, 0.02, 0, rack);
+    for (let i = 0; i < 4; i++) {
+      const hook = add(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), brass, Math.cos(i * 1.57) * 0.06, 1.72, Math.sin(i * 1.57) * 0.06, rack);
+      hook.rotation.set(Math.sin(i * 1.57) * 0.9, 0, -Math.cos(i * 1.57) * 0.9);
+    }
+    const hatMat = std({ color: 0x1d1a1a, roughness: 0.7 });
+    add(new THREE.CylinderGeometry(0.09, 0.1, 0.1, 18), hatMat, 0.08, 1.86, 0, rack);
+    add(new THREE.CylinderGeometry(0.16, 0.16, 0.01, 22), hatMat, 0.08, 1.81, 0, rack);
+    const coat = add(new THREE.CylinderGeometry(0.06, 0.2, 0.95, 14, 1, true), std({ color: 0x4a3b2c, roughness: 0.85, side: THREE.DoubleSide }), -0.09, 1.2, 0.03, rack);
+    coat.rotation.z = 0.08;
+    this.scene.add(rack);
+    // neon OPEN sign
+    this.neonPlane(T.neonWord('OFFEN', '#ff3048'), 0.9, 0.28, -3.3, 2.15, 3.37, Math.PI);
+
+    // sideboard with the radio, records and a plant
+    const side = new THREE.Group(); side.position.set(0.45, 0, 3.12); side.rotation.y = Math.PI;
+    add(new THREE.BoxGeometry(1.2, 0.82, 0.42), darkWood, 0, 0.41, 0, side).castShadow = true;
+    for (const x of [-0.3, 0.3]) {
+      add(new THREE.BoxGeometry(0.56, 0.6, 0.01), std({ color: 0x2d1a10, roughness: 0.5 }), x, 0.42, 0.215, side);
+      add(new THREE.SphereGeometry(0.014, 10, 8), brass, x + (x < 0 ? 0.22 : -0.22), 0.45, 0.225, side);
+    }
+    // vinyl records leaning
+    for (let i = 0; i < 5; i++) {
+      const rec = add(new THREE.BoxGeometry(0.31, 0.31, 0.006), std({ color: [0x222222, 0x8a2a2a, 0x2a4a8a, 0xd8a03a, 0x2a2a2a][i], roughness: 0.6 }), 0.42, 0.98, -0.05 + i * 0.012, side);
+      rec.rotation.x = -0.12;
+    }
+    // the radio: wooden cabinet, rounded top, grille cloth, glowing dial, knobs
+    const radio = this.radio = new THREE.Group(); radio.position.set(-0.18, 0.82, 0.02);
+    const radioWood = std({ map: T.woodTexture('#6a3a1c', '#2a1206', 4, [1, 1]), roughness: 0.3 });
+    add(new THREE.BoxGeometry(0.46, 0.22, 0.22), radioWood, 0, 0.11, 0, radio).castShadow = true;
+    const dome = add(new THREE.CylinderGeometry(0.23, 0.23, 0.22, 32, 1, false, 0, Math.PI), radioWood, 0, 0.22, 0, radio);
+    dome.rotation.set(Math.PI / 2, Math.PI / 2, 0); dome.scale.set(1, 1, 0.55);
+    const grille = new THREE.Mesh(new THREE.CircleGeometry(0.17, 32, 0, Math.PI), std({ color: 0xb59a6a, roughness: 0.95 }));
+    grille.position.set(0, 0.215, 0.112); radio.add(grille);
+    for (let i = -3; i <= 3; i++) add(new THREE.BoxGeometry(0.006, 0.12 - Math.abs(i) * 0.012, 0.004), radioWood, i * 0.022, 0.27, 0.113, radio);
+    this.dialMat = std({ map: T.radioDialTexture(), emissive: 0xffffff, emissiveMap: T.radioDialTexture(), emissiveIntensity: 0.9 });
+    add(new THREE.PlaneGeometry(0.3, 0.056), this.dialMat, 0, 0.12, 0.111, radio);
+    for (const x of [-0.17, 0.17]) {
+      const knob = add(new THREE.CylinderGeometry(0.026, 0.028, 0.025, 20), std({ color: 0x2a1a0e, roughness: 0.4 }), x, 0.06, 0.12, radio);
+      knob.rotation.x = Math.PI / 2;
+    }
+    this.radioLed = add(new THREE.SphereGeometry(0.008, 10, 8), this.glow(0xff8a2a, 3), 0.17, 0.12, 0.11, radio);
+    side.add(radio);
+    // plant
+    add(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 16), std({ color: 0x7a3b22, roughness: 0.8 }), -0.45, 0.91, 0, side);
+    const leafMat = std({ color: 0x2f5a2a, roughness: 0.7, side: THREE.DoubleSide });
+    for (let i = 0; i < 9; i++) {
+      const leaf = add(new THREE.SphereGeometry(0.07, 8, 6), leafMat, -0.45 + Math.cos(i * 2.4) * 0.06, 1.08 + (i % 3) * 0.05, Math.sin(i * 2.4) * 0.06, side);
+      leaf.scale.set(0.35, 1.3, 0.12); leaf.rotation.set(Math.sin(i) * 0.6, i * 0.7, Math.cos(i * 1.3) * 0.6);
+    }
+    this.scene.add(side);
+    this.radioPos = new V3(0.63, 1.05, 3.1);
+
+    // wall clock above the sideboard (shows the real time)
+    const clock = this.clock = new THREE.Group(); clock.position.set(0.45, 2.3, 3.36); clock.rotation.y = Math.PI;
+    const face = add(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 40), std({ map: T.clockTexture(), roughness: 0.4 }), 0, 0, 0, clock);
+    face.rotation.x = Math.PI / 2;
+    // CylinderGeometry caps map the texture rotated; turn it upright
+    face.rotation.y = Math.PI;
+    const rim = add(new THREE.TorusGeometry(0.225, 0.018, 10, 40), brass, 0, 0, 0.02, clock);
+    rim.castShadow = false;
+    const handMat = std({ color: 0x1a1414, roughness: 0.5 });
+    this.clockHands = [0.12, 0.17, 0.19].map((len, i) => {
+      const pivot = new THREE.Group(); pivot.position.z = 0.03 + i * 0.004;
+      add(new THREE.BoxGeometry(i === 2 ? 0.004 : 0.012, len, 0.003), i === 2 ? std({ color: 0xa3182e }) : handMat, 0, len / 2 - 0.02, 0, pivot);
+      clock.add(pivot);
+      return pivot;
     });
+    this.scene.add(clock);
+
+    // booth with a candle-lit table
+    const booth = new THREE.Group(); booth.position.set(2.7, 0, 3.0); booth.rotation.y = Math.PI;
+    add(new THREE.BoxGeometry(1.9, 0.42, 0.55), oxblood, 0, 0.21, 0, booth).castShadow = true;
+    add(new THREE.BoxGeometry(1.9, 0.75, 0.16), oxblood, 0, 0.78, -0.24, booth).castShadow = true;
+    for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.012, 8, 6), brass, -0.8 + i * 0.32, 0.95, -0.155, booth);
+    add(new THREE.BoxGeometry(1.95, 0.06, 0.6), darkWood, 0, 0.03, 0, booth);
+    const tbl = new THREE.Group(); tbl.position.set(0, 0, 0.62);
+    add(new THREE.BoxGeometry(1.1, 0.04, 0.55), darkWood, 0, 0.74, 0, tbl).castShadow = true;
+    add(new THREE.CylinderGeometry(0.04, 0.05, 0.72, 12), blackMetal, 0, 0.36, 0, tbl);
+    add(new THREE.CylinderGeometry(0.25, 0.27, 0.03, 24), blackMetal, 0, 0.015, 0, tbl);
+    // candle in a red glass
+    add(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 16), new THREE.MeshPhysicalMaterial({ color: 0xb3242e, roughness: 0.1, transparent: true, opacity: 0.6 }), -0.2, 0.8, 0, tbl);
+    this.flame = add(new THREE.SphereGeometry(0.012, 10, 8), this.glow(0xffb347, 4), -0.2, 0.83, 0, tbl);
+    this.flame.scale.set(0.8, 1.6, 0.8); this.flame.userData.noAO = true;
+    // two forgotten beers
+    const beerGlass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.35 });
+    for (const [x, z] of [[0.15, 0.08], [0.32, -0.1]]) {
+      add(new THREE.CylinderGeometry(0.035, 0.03, 0.14, 16), beerGlass, x, 0.83, z, tbl);
+      add(new THREE.CylinderGeometry(0.032, 0.028, 0.1, 16), std({ color: 0xd88a1a, roughness: 0.3, emissive: 0x3a1a00 }), x, 0.81, z, tbl);
+      add(new THREE.CylinderGeometry(0.033, 0.033, 0.025, 16), std({ color: 0xf2ead8, roughness: 0.9 }), x, 0.875, z, tbl);
+    }
+    booth.add(tbl);
+    this.scene.add(booth);
+    this.boothLightPos = new V3(2.9, 1.0, 2.4);
+    this.picture(T.posterTexture(0), 0.5, 0.7, 2.7, 1.95, 3.37, Math.PI);
+
+    // ------------------------------------------------- left wall (x = -4.5)
+    const L = Math.PI / 2;
+    // dartboard in an open cabinet
+    const dart = new THREE.Group(); dart.position.set(-4.44, 1.72, 0.5); dart.rotation.y = L;
+    add(new THREE.BoxGeometry(0.72, 0.78, 0.06), darkWood, 0, 0, 0, dart);
+    for (const x of [-0.56, 0.56]) add(new THREE.BoxGeometry(0.36, 0.78, 0.03), darkWood, x, 0, 0.02, dart);
+    const board = add(new THREE.CylinderGeometry(0.23, 0.23, 0.04, 48), std({ map: T.dartboardTexture(), roughness: 0.85 }), 0, 0, 0.05, dart);
+    board.rotation.set(Math.PI / 2, Math.PI, 0);
+    for (const [x, y] of [[0.03, 0.02], [-0.06, 0.1], [0.08, -0.07]]) {
+      const d = new THREE.Group(); d.position.set(x, y, 0.07); d.rotation.set(-0.2, 0.15, 0);
+      add(new THREE.CylinderGeometry(0.004, 0.002, 0.06, 6), chromeLike(), 0, 0, 0.03, d).rotation.x = Math.PI / 2;
+      add(new THREE.CylinderGeometry(0.007, 0.007, 0.05, 8), std({ color: 0xa3182e, roughness: 0.4 }), 0, 0, 0.08, d).rotation.x = Math.PI / 2;
+      const fin = add(new THREE.BoxGeometry(0.03, 0.001, 0.03), std({ color: 0x2ff3e0, side: THREE.DoubleSide }), 0, 0, 0.115, d);
+      fin.rotation.z = 0.7;
+      dart.add(d);
+    }
+    this.scene.add(dart);
+    function chromeLike() { return std({ color: 0xcccccc, roughness: 0.2, metalness: 1 }); }
+    // chalkboard with the house rules
+    this.picture(T.chalkboardTexture(), 0.9, 0.68, -4.46, 1.78, -1.0, L, 0x2a1a10);
+    // arcade cabinet
+    const arc = new THREE.Group(); arc.position.set(-4.05, 0, 2.3); arc.rotation.y = L;
+    const arcBody = std({ color: 0x1b0f2e, roughness: 0.5 });
+    add(new THREE.BoxGeometry(0.66, 1.25, 0.7), arcBody, 0, 0.625, 0, arc).castShadow = true;
+    add(new THREE.BoxGeometry(0.66, 0.62, 0.42), arcBody, 0, 1.56, -0.14, arc);
+    const scr = add(new THREE.PlaneGeometry(0.5, 0.42), std({ map: T.arcadeScreen(), emissive: 0xffffff, emissiveMap: T.arcadeScreen(), emissiveIntensity: 1.3 }), 0, 1.52, 0.08, arc);
+    scr.rotation.x = -0.25; scr.userData.noAO = true;
+    add(new THREE.PlaneGeometry(0.62, 0.15), std({ map: T.marqueeTexture('Space Bar', '#2ff3e0'), emissive: 0xffffff, emissiveMap: T.marqueeTexture('Space Bar', '#2ff3e0'), emissiveIntensity: 1.2 }), 0, 1.95, 0.075, arc).userData.noAO = true;
+    const cp = add(new THREE.BoxGeometry(0.66, 0.06, 0.3), std({ color: 0x2a1240, roughness: 0.4 }), 0, 1.26, 0.38, arc);
+    cp.rotation.x = 0.25;
+    add(new THREE.CylinderGeometry(0.008, 0.008, 0.08, 8), blackMetal, -0.15, 1.32, 0.38, arc);
+    add(new THREE.SphereGeometry(0.022, 12, 10), std({ color: 0xa3182e, roughness: 0.3 }), -0.15, 1.37, 0.38, arc);
+    [[0.05, 0xff3d81], [0.13, 0xffd24a], [0.21, 0x2ff3e0]].forEach(([x, c]) => add(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 14), this.glow(c, 1.4), x, 1.31, 0.39, arc));
+    // side stripes
+    for (const x of [-0.335, 0.335]) add(new THREE.BoxGeometry(0.005, 1.8, 0.02), this.glow(0xff3d81, 1.6), x, 0.95, 0.34, arc).userData.noAO = true;
+    this.scene.add(arc);
+    // barrel table with two stools in the corner by the bar
+    const barrel = new THREE.Group(); barrel.position.set(-3.7, 0, -2.3);
+    add(new THREE.CylinderGeometry(0.3, 0.27, 0.95, 24), std({ map: T.woodTexture('#5a3418', '#1a0c04', 12, [2, 1]), roughness: 0.6 }), 0, 0.475, 0, barrel).castShadow = true;
+    for (const y of [0.12, 0.83]) add(new THREE.TorusGeometry(0.285, 0.012, 6, 32), blackMetal, 0, y, 0, barrel).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 28), darkWood, 0, 0.97, 0, barrel);
+    add(new THREE.BoxGeometry(0.12, 0.12, 0.003), std({ color: 0xf2ead8, roughness: 0.9 }), 0.1, 0.995, 0.05, barrel).rotation.y = 0.4;
+    for (const a of [0.6, 2.4]) {
+      const st = new THREE.Group(); st.position.set(Math.cos(a) * 0.65, 0, Math.sin(a) * 0.65);
+      add(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 20), oxblood, 0, 0.74, 0, st);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 0.72, 8), this.chrome, 0, 0.37, 0, st);
+      add(new THREE.CylinderGeometry(0.15, 0.17, 0.02, 20), this.chrome, 0, 0.01, 0, st);
+      barrel.add(st);
+    }
+    this.scene.add(barrel);
+    // wall sconces
+    for (const z of [-0.2, 1.5]) this.sconce(-4.44, 2.15, z, L);
+
+    // ------------------------------------------------ right wall (x = 4.5)
+    const Rr = -Math.PI / 2;
+    // pool table, long side along z
+    const pool = new THREE.Group(); pool.position.set(3.2, 0, 0.25);
+    const rail = std({ map: T.woodTexture('#4a2412', '#140804', 6, [1, 2]), roughness: 0.35 });
+    add(new THREE.BoxGeometry(1.36, 0.16, 2.5), rail, 0, 0.72, 0, pool).castShadow = true;
+    add(new THREE.BoxGeometry(1.14, 0.02, 2.28), std({ map: T.feltTexture('#245a9c', '#123056', false), roughness: 0.95 }), 0, 0.81, 0, pool);
+    for (const [x, z, w, d] of [[-0.6, 0, 0.1, 2.3], [0.6, 0, 0.1, 2.3], [0, -1.18, 1.3, 0.1], [0, 1.18, 1.3, 0.1]]) add(new THREE.BoxGeometry(w, 0.05, d), rail, x, 0.83, z, pool);
+    for (const [x, z] of [[-0.56, -1.13], [0.56, -1.13], [-0.58, 0], [0.58, 0], [-0.56, 1.13], [0.56, 1.13]]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16), std({ color: 0x050505, roughness: 1 }), x, 0.815, z, pool);
+    for (const [x, z] of [[-0.55, -1.1], [0.55, -1.1], [-0.55, 1.1], [0.55, 1.1]]) add(new THREE.CylinderGeometry(0.07, 0.09, 0.64, 14), rail, x, 0.32, z, pool).castShadow = true;
+    const ballGeo = new THREE.SphereGeometry(0.028, 16, 12);
+    const ballCols = [0xf2c100, 0x1f4fbf, 0xd8231f, 0x5a2a8a, 0xf07a10, 0x1a7a3a, 0x7a1a1a, 0x111111, 0xf2c100, 0x1f4fbf, 0xd8231f, 0x5a2a8a, 0xf07a10, 0x1a7a3a, 0x7a1a1a];
+    let b = 0;
+    for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) {
+      add(ballGeo, std({ color: ballCols[b++], roughness: 0.15 }), (i - row / 2) * 0.058, 0.848, -0.55 - row * 0.05, pool).castShadow = true;
+    }
+    add(ballGeo, std({ color: 0xf6f3ea, roughness: 0.15 }), 0.1, 0.848, 0.6, pool);
+    const cueMat = std({ map: T.woodTexture('#c49a5a', '#5a3a1a', 2, [1, 1]), roughness: 0.4 });
+    const cue = add(new THREE.CylinderGeometry(0.006, 0.013, 1.45, 10), cueMat, 0.25, 0.86, 0.3, pool);
+    cue.rotation.set(Math.PI / 2, 0, 0.3); cue.rotation.order = 'YXZ'; cue.rotation.y = 0.35;
+    this.scene.add(pool);
+    // long lamp over the pool table
+    const lamp = new THREE.Group(); lamp.position.set(3.2, 1.85, 0.25);
+    add(new THREE.BoxGeometry(0.34, 0.14, 1.5), std({ color: 0x1d4a2a, roughness: 0.45, metalness: 0.4 }), 0, 0, 0, lamp);
+    add(new THREE.PlaneGeometry(0.3, 1.44), this.glow(0xfff0d0, 1.6), 0, -0.071, 0, lamp).rotation.x = Math.PI / 2;
+    for (const z of [-0.6, 0.6]) add(new THREE.CylinderGeometry(0.004, 0.004, 1.3, 6), blackMetal, 0, 0.72, z, lamp);
+    this.scene.add(lamp);
+    // cue rack
+    const cueRack = new THREE.Group(); cueRack.position.set(4.44, 1.25, -1.6); cueRack.rotation.y = Rr;
+    add(new THREE.BoxGeometry(0.5, 0.1, 0.06), darkWood, 0, -0.55, 0, cueRack);
+    add(new THREE.BoxGeometry(0.5, 0.08, 0.06), darkWood, 0, 0.55, 0, cueRack);
+    for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.006, 0.012, 1.4, 8), cueMat, -0.18 + i * 0.12, 0, 0.05, cueRack);
+    this.scene.add(cueRack);
+    this.picture(T.posterTexture(2), 0.5, 0.7, 4.46, 1.9, -0.55, Rr);
+    this.picture(T.posterTexture(1), 0.5, 0.7, 4.46, 1.9, 2.25, Rr);
+    this.neonPlane(T.neonWord('BILLARD', '#2ff3e0'), 1.1, 0.34, 4.47, 2.62, 0.85, Rr);
+    for (const z of [-2.6, 1.55]) this.sconce(4.44, 2.15, z, Rr);
+  }
+
+  sconce(x, y, z, rotY) {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY;
+    this.add(new THREE.BoxGeometry(0.08, 0.16, 0.02), std({ color: 0xc9a14a, roughness: 0.3, metalness: 1 }), 0, 0, 0, g);
+    const shade = this.add(new THREE.CylinderGeometry(0.05, 0.09, 0.14, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xf2d9a8, emissive: 0xffb860, emissiveIntensity: 1.3, side: THREE.DoubleSide }), 0, 0.04, 0.09, g);
+    shade.userData.noAO = true;
+    this.scene.add(g);
   }
 
   buildTable() {
@@ -265,7 +526,7 @@ export class World {
 
     this.lampBase = new THREE.Color(0xffd2a0);
     this.lampTint = this.lampBase.clone();
-    const spot = this.spot = new THREE.SpotLight(this.lampBase, 26, 6, 1.12, 0.55, 1.4);
+    const spot = this.spot = new THREE.SpotLight(this.lampBase, 15, 6, 1.12, 0.55, 1.4);
     spot.position.set(0, 2.22, 0);
     spot.target.position.set(0, 0, 0);
     spot.castShadow = true;
@@ -284,32 +545,34 @@ export class World {
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.72, 0.4).multiplyScalar(1.1), side: THREE.BackSide, toneMapped: false }));
     inner.position.y = 2.318; inner.userData.noAO = true;
     s.add(inner);
-    this.bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.8, 0.55).multiplyScalar(4), toneMapped: false });
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), this.bulbMat);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), this.glow(new THREE.Color(1.0, 0.8, 0.55), 4));
     bulb.position.y = 2.27; bulb.userData.noAO = true;
     s.add(bulb);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.9, 6), metal);
     cord.position.y = 2.86;
     s.add(cord);
 
-    const pl = (c, i, x, y, z) => { const l = new THREE.PointLight(c, i, 9, 1.6); l.position.set(x, y, z); s.add(l); return l; };
+    const pl = (c, i, x, y, z, d = 9) => { const l = new THREE.PointLight(c, i, d, 1.6); l.position.set(x, y, z); s.add(l); return l; };
     this.neonLight = pl(0xff3d81, 9, 0, 2.6, -2.9);
     pl(0xff9a4a, 5, 0, 1.7, -3.0);
-    pl(0x2ff3e0, 5, -3.9, 2.1, 1.4);
-    pl(0x8a5cff, 5, 3.9, 2.1, 1.4);
+    pl(0x2ff3e0, 4, -3.9, 2.1, 1.4);
+    pl(0x8a5cff, 4, 3.9, 2.1, -1.4);
+    pl(0xfff0d0, 6, 3.2, 1.6, 0.25, 3.5);  // pool lamp
+    this.boothLight = pl(0xffa040, 2.2, this.boothLightPos.x, this.boothLightPos.y, this.boothLightPos.z, 3);
   }
 
   buildSeats() {
     this.frames = [];
-    this.chars = [];
     this.glasses = [];
-    const leather = std({ color: 0x5a1c26, roughness: 0.48 });
-    const chrome = std({ color: 0x9a9a9a, roughness: 0.25, metalness: 1 });
+    const leather = std({ map: T.leatherTexture('#5a1c26'), roughness: 0.48 });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.3, side: THREE.DoubleSide, envMapIntensity: 3, depthWrite: false });
     const glassGeo = new THREE.LatheGeometry(
       [[0, 0], [0.019, 0], [0.0235, 0.058], [0.021, 0.058], [0.0175, 0.007], [0, 0.007]].map((p) => new THREE.Vector2(p[0], p[1])), 22);
     const liquidGeo = new THREE.CylinderGeometry(0.0198, 0.0172, 0.034, 20);
     liquidGeo.translate(0, 0.017, 0);
+    const hitGeo = new THREE.CylinderGeometry(0.034, 0.034, 0.09, 10);
+    hitGeo.translate(0, 0.045, 0);
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     this.liquidMat = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uA: { value: new THREE.Color(0xff8a1f) }, uB: { value: new THREE.Color(0xffd86b) } },
       vertexShader: /* glsl */`
@@ -338,9 +601,9 @@ export class World {
       const stool = new THREE.Group();
       const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.07, 28), leather);
       seat.position.y = 0.5; seat.castShadow = seat.receiveShadow = true;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.47, 10), chrome);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.47, 10), this.chrome);
       post.position.y = 0.24; post.castShadow = true;
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.025, 28), chrome);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.025, 28), this.chrome);
       base.position.y = 0.013;
       stool.add(seat, post, base);
       stool.position.z = SEAT_R;
@@ -356,14 +619,15 @@ export class World {
         glass.castShadow = true; glass.renderOrder = 2;
         const liquid = new THREE.Mesh(liquidGeo, this.liquidMat);
         liquid.position.y = 0.008;
-        g.add(liquid, glass);
+        const hit = new THREE.Mesh(hitGeo, hitMat);
+        hit.userData.glass = k;
+        g.add(liquid, glass, hit);
         f.add(g);
-        set.push({ g, liquid, home });
+        set.push({ g, liquid, home, hit });
       }
       this.glasses.push(set);
     }
-    // One character per player slot (index = server seat), moved to whichever
-    // chair that player occupies from the local point of view.
+    // one character per style; placed on whichever chair its player sits
     this.chars = [
       new ModelCharacter('assets/models/trump.glb', this.cardGeo, this.fanMat,
         { cloth: 2e-6, hands: 2e-6, material: 2e-6, face: 1e-4, eyes: 1e-4 }, true),
@@ -373,12 +637,11 @@ export class World {
     ];
     for (const c of this.chars) { c.group.position.z = SEAT_R; c.group.rotation.y = Math.PI; }
     this.charAt = [null, null, null, null];
-    this.setupPlayers(null);
   }
 
   buildFx() {
     // soft light shaft under the lamp
-    this.shaftMat = new THREE.ShaderMaterial({
+    const shaftMat = new THREE.ShaderMaterial({
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uColor: { value: new THREE.Color(1.0, 0.8, 0.55) } },
       vertexShader: /* glsl */`
@@ -392,7 +655,7 @@ export class World {
           gl_FragColor = vec4(uColor * a, 1.0);
         }`,
     });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 1.5, 48, 1, true), this.shaftMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 1.5, 48, 1, true), shaftMat);
     shaft.position.y = 1.5; shaft.userData.noAO = true;
     this.scene.add(shaft);
 
@@ -441,16 +704,64 @@ export class World {
     this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   }
 
-  // -------------------------------------------------------------- utilities
+  /** Your own cards, face up, held in front of you. */
+  buildMyFan() {
+    this.myFan = new THREE.Group();
+    this.myFan.visible = false;
+    this.myFanCards = [];
+    for (let i = 0; i < 5; i++) {
+      const pivot = new THREE.Group();
+      const card = new THREE.Mesh(this.cardGeo, this.cardMats('A'));
+      card.rotation.x = -Math.PI / 2; // face toward +z (the eye), long side up
+      card.scale.setScalar(1.3);
+      card.userData.card = i;
+      card.castShadow = true;
+      pivot.add(card);
+      this.myFan.add(pivot);
+      this.myFanCards.push({ pivot, card, lift: 0, glow: 0, mats: null });
+    }
+    this.scene.add(this.myFan);
+  }
+
+  /** The table card that hovers over the table at the start of each round. */
+  buildTableCard() {
+    const g = this.tableCard = new THREE.Group();
+    g.position.set(0, 1.12, 0);
+    g.visible = false;
+    this.tableCardMesh = new THREE.Mesh(this.cardGeo, this.cardMats('A'));
+    this.tableCardMesh.rotation.x = -Math.PI / 2;
+    this.tableCardMesh.scale.setScalar(3.4);
+    g.add(this.tableCardMesh);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.ShaderMaterial({
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Color(1, 0.75, 0.35) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 uColor; varying vec2 vUv; void main(){ vec2 p = (vUv - 0.5) * vec2(2.0, 1.7); float d = length(p); gl_FragColor = vec4(uColor * pow(max(1.0 - d, 0.0), 2.2) * 1.2, 1.0); }',
+    }));
+    halo.userData.noAO = true;
+    g.add(halo);
+    this.tableCardHalo = halo;
+    this.tableLabel = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+    this.tableLabel.scale.set(0.95, 0.28, 1);
+    this.tableLabel.position.y = 0.3;
+    this.tableLabel.userData.noAO = true;
+    g.add(this.tableLabel);
+    this.tableCardLight = new THREE.PointLight(0xffd090, 0, 2.2, 1.6);
+    g.add(this.tableCardLight);
+    this.scene.add(g);
+    this.labelTex = {};
+  }
+
+  // ============================================================== utilities
   resize() {
     const w = innerWidth, h = innerHeight;
     const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // keep the side seats in frame on narrow windows
-    const need = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(50)) / this.camera.aspect);
-    this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 60, 95);
+    // keep a usable horizontal field of view on narrow windows
+    const need = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / this.camera.aspect);
+    this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 62, 95);
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h, pr);
     this.dustMat.uniforms.uScale.value = h * pr / 900 * 1.7;
@@ -459,83 +770,151 @@ export class World {
   setQuality(q) {
     this.quality = q;
     this.post.setQuality(q === 'high');
-    this.renderer.shadowMap.enabled = true;
     this.resize();
   }
 
-  handOrigin(v) {
-    if (v === 0 || !this.charAt[v]) return new V3(0, 1.02, 1.5).applyAxisAngle(new V3(0, 1, 0), -v * Math.PI / 2);
-    return this.charAt[v].fan.getWorldPosition(new V3());
+  chairForward(c) { return new V3(0, 0, -1).applyAxisAngle(UP, -c * Math.PI / 2); }
+  chairPos(c) { return this.frames[c].localToWorld(new V3(0, 0, SEAT_R)); }
+
+  handOrigin(c) {
+    if (c === this.me && this.myFan.visible) return this.myFan.getWorldPosition(new V3());
+    if (this.charAt[c]) return this.charAt[c].fan.getWorldPosition(new V3());
+    return this.frames[c].localToWorld(new V3(0, 1.0, SEAT_R - 0.4));
   }
 
-  /** Caller jabs a finger at the accused. */
-  pointAt(vFrom, vTo) {
-    const c = this.charAt[vFrom];
-    if (!c) return;
-    c.setRight('point', vTo === 0 ? new V3(0, 1.3, 1.6) : this.headPos(vTo));
-    c.leanWant = 0.6;
-    wait(1.7).then(() => { c.setRight('rest'); c.leanWant = 0; });
+  headPos(c) {
+    if (this.charAt[c]) return this.charAt[c].getHead(new V3());
+    return this.frames[c].localToWorld(new V3(0, 1.4, SEAT_R));
   }
 
-  headPos(v) {
-    if (this.charAt[v]) return this.charAt[v].getHead(new V3());
-    return this.frames[v].localToWorld(new V3(0, 1.4, SEAT_R));
-  }
-
-  /** screen position (px) for the name tag of a seat, or null when behind the camera */
-  tagPos(v) {
-    const p = this.headPos(v);
-    p.y += 0.3;
+  /** screen position (px) for the name tag of a chair, or null when not visible */
+  tagPos(c) {
+    const p = this.headPos(c);
+    p.y += 0.28;
     p.project(this.camera);
-    if (p.z > 1) return null;
+    if (p.z > 1 || Math.abs(p.x) > 1.12 || p.y < -1.1) return null; // above the top edge: clamped by the HUD
     return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
   }
 
-  // ------------------------------------------------------------- game hooks
-  /** players: [{view, style}] or null for the menu backdrop (all seats filled). */
-  setupPlayers(players) {
+  /** Direction the local player is looking (world space). */
+  viewDir(out = new V3()) {
+    const f = this.chairForward(Math.max(this.me, 0));
+    out.copy(f).applyAxisAngle(UP, this.view.yaw);
+    const side = new V3().crossVectors(out, UP).normalize();
+    return out.applyAxisAngle(side, this.view.pitch);
+  }
+
+  addLook(dYaw, dPitch) {
+    this.view.yaw = THREE.MathUtils.clamp(this.view.yaw + dYaw, -1.75, 1.75);
+    this.view.pitch = THREE.MathUtils.clamp(this.view.pitch + dPitch, -1.05, 0.85);
+  }
+
+  // ============================================================= game hooks
+  /**
+   * players: [{ chair, style }] or null for the menu backdrop.
+   * me: the local player's chair (first person), or -1.
+   */
+  setupPlayers(players, me = -1) {
+    this.me = me;
     this.occupied = [false, false, false, false];
     this.charAt = [null, null, null, null];
-    this.chars.forEach((c) => { c.group.removeFromParent(); c.reset(); c.setCount(players ? 0 : 5); });
-    const list = players || [0, 1, 2, 3].map((i) => ({ view: i, style: i }));
+    this.chars.forEach((c) => { c.group.removeFromParent(); c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
+    const list = players || [0, 1, 2, 3].map((i) => ({ chair: i, style: i }));
     for (const p of list) {
-      this.occupied[p.view] = true;
-      if (players && p.view === 0) continue; // first person: you don't see yourself
+      this.occupied[p.chair] = true;
       const c = this.chars[p.style % this.chars.length];
-      this.frames[p.view].add(c.group);
-      this.charAt[p.view] = c;
+      this.frames[p.chair].add(c.group);
+      this.charAt[p.chair] = c;
+      if (p.chair === me) { c.setFirstPerson(true); c.setAngles(this.view.yaw, this.view.pitch); }
     }
     this.glasses.forEach((set, v) => set.forEach((gl) => {
       gl.g.visible = this.occupied[v];
-      gl.g.position.copy(gl.home); gl.g.rotation.set(0, 0, 0);
+      gl.g.position.copy(gl.home); gl.g.rotation.set(0, 0, 0); gl.g.scale.setScalar(1);
       gl.liquid.visible = true; gl.liquid.scale.y = 1;
     }));
+    this.view.yaw = 0; this.view.pitch = DEFAULT_PITCH;
+    this.dead = false; this.followHeadUntil = 0;
     this.carry = null;
+    this.setMyHand([]);
+    this.stopPick();
     this.clearTable(true);
     this.setTurn(-1);
+    this.tableCard.visible = false;
     const u = this.post ? this.post.uniforms : null;
     if (u) { u.uDanger.value = 0; u.uFade.value = 0; u.uWoozy.value = 0; }
   }
 
   setMode(mode) { this.mode = mode; }
 
-  setTurn(v) {
-    this.turnView = v;
-    if (v >= 0) this.focus.copy(v === 0 ? CENTER : this.headPos(v));
-    else this.focus.copy(CENTER);
-    for (const c of this.chars) c.look.copy(v > 0 ? this.headPos(v) : (v === 0 ? new V3(0, 1.4, 1.6) : CENTER));
+  setRemoteLook(c, yaw, pitch) { if (this.charAt[c] && c !== this.me) this.charAt[c].setAngles(yaw, pitch); }
+  clearLook(c) { if (this.charAt[c] && c !== this.me) this.charAt[c].angles = null; }
+
+  setTurn(c) {
+    this.turnChair = c;
+    for (const ch of this.chars) ch.look.copy(c >= 0 ? this.headPos(c) : CENTER);
     // whoever is thinking studies their own cards
-    if (v > 0 && this.charAt[v]) this.charAt[v].fan.getWorldPosition(this.charAt[v].look);
+    if (c >= 0 && this.charAt[c]) this.charAt[c].fan.getWorldPosition(this.charAt[c].look);
   }
 
-  setHandCount(v, n) { if (this.charAt[v]) this.charAt[v].setCount(n); }
-  setExpr(v, name, seconds) { if (this.charAt[v]) this.charAt[v].setExpr(name, seconds); }
+  setHandCount(c, n) { if (this.charAt[c]) this.charAt[c].setCount(c === this.me ? 0 : n); }
+  setExpr(c, name, seconds) { if (this.charAt[c]) this.charAt[c].setExpr(name, seconds); }
+
+  /** Your own cards (ranks), shown face up in your fan. */
+  setMyHand(ranks) {
+    this.myHand = ranks.slice();
+    this.selected = new Set();
+    const n = ranks.length;
+    this.myFan.visible = n > 0 && this.me >= 0 && !this.dead;
+    this.myFanCards.forEach((fc, i) => {
+      fc.pivot.visible = i < n;
+      if (i >= n) return;
+      // per-card materials so one card can glow when hovered or selected
+      const face = this.faceMats[ranks[i]].clone();
+      fc.card.material = [this.backMat, face, this.edgeMat];
+      fc.face = face;
+      fc.pivot.rotation.z = -(i - (n - 1) / 2) * 0.17;
+      fc.pivot.position.set((i - (n - 1) / 2) * 0.012, 0, i * 0.0035);
+      fc.lift = 0; fc.glow = 0;
+    });
+    if (n) {
+      const s0 = this.myFan.scale.x;
+      tween(0.35, (t) => this.myFan.scale.setScalar(lerp(0.6, 1, t)), ease.back).then(() => this.myFan.scale.setScalar(s0 > 0 ? 1 : 1));
+    }
+  }
+
+  setSelected(set) { this.selected = new Set(set); }
 
   flash(hex, seconds = 1.2) {
     const from = new THREE.Color(hex);
     tween(seconds, (t) => this.lampTint.copy(from).lerp(this.lampBase, t), ease.in);
   }
 
+  /** Raycast from the aim point; returns { type: 'card'|'glass', index } or null. */
+  pickAt(ndc) {
+    if (this.mode !== 'seat' || this.me < 0) return null;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const targets = [];
+    if (this.myFan.visible) for (const fc of this.myFanCards) if (fc.pivot.visible) targets.push(fc.card);
+    if (this.pick) for (const k of this.pick.remaining) targets.push(this.glasses[this.me][k].hit);
+    if (!targets.length) return null;
+    const hit = this.raycaster.intersectObjects(targets, false)[0];
+    if (!hit) return null;
+    if (hit.object.userData.card != null) return { type: 'card', index: hit.object.userData.card };
+    return { type: 'glass', index: hit.object.userData.glass };
+  }
+
+  // ----------------------------------------------- choosing a glass to drink
+  startPick(remaining) {
+    this.pick = { remaining: new Set(remaining) };
+  }
+
+  stopPick() {
+    this.pick = null;
+    this.pickHalo.visible = false;
+    if (this.glasses && this.me >= 0) for (const gl of this.glasses[this.me]) if (!this.carry || this.carry.gl !== gl) { gl.g.position.y = gl.home.y; gl.g.scale.setScalar(1); }
+  }
+
+  // ------------------------------------------------------------ animations
   async clearTable(instant) {
     const cards = this.pile.splice(0);
     this.lastPlayed = [];
@@ -547,19 +926,46 @@ export class World {
     cards.forEach((c) => this.scene.remove(c));
   }
 
-  /** Deal animation: counts[v] cards fly from the centre to each seat. */
+  /** The round's table card rises over the table, hovers for ~5 s, then sinks away. */
+  async showTableCard(rank) {
+    const g = this.tableCard;
+    this.tableCardMesh.material = [this.faceMats[rank], this.faceMats[rank], this.edgeMat];
+    if (!this.labelTex[rank]) this.labelTex[rank] = T.tableLabel(rank);
+    this.tableLabel.material.map = this.labelTex[rank];
+    this.tableLabel.material.needsUpdate = true;
+    this.tableCardHalo.material.uniforms.uColor.value.set(T.RANK_INFO[rank].css).lerp(new THREE.Color(1, 0.8, 0.4), 0.5);
+    g.visible = true;
+    g.userData.t0 = this.time;
+    this.tableLabel.material.opacity = 0;
+    this.sfx('reveal');
+    await tween(0.7, (t) => {
+      g.scale.setScalar(t); g.position.y = lerp(0.85, 1.12, t);
+      this.tableLabel.material.opacity = t;
+      this.tableCardLight.intensity = t * 2.5;
+    }, ease.back);
+    await wait(4.6);
+    await tween(0.6, (t) => {
+      g.scale.setScalar(1 - t); g.position.y = lerp(1.12, 0.85, t);
+      this.tableLabel.material.opacity = 1 - t;
+      this.tableCardLight.intensity = (1 - t) * 2.5;
+    }, ease.in);
+    g.visible = false;
+  }
+
+  /** Deal animation: counts[chair] cards fly from the centre to each chair. */
   async deal(counts) {
     const jobs = [];
     let i = 0;
     const got = [0, 0, 0, 0];
     for (let round = 0; round < 5; round++) {
-      for (let v = 0; v < 4; v++) {
-        if (round >= (counts[v] || 0)) continue;
+      for (let c = 0; c < 4; c++) {
+        if (round >= (counts[c] || 0)) continue;
         const delay = i++ * 0.075;
         jobs.push((async () => {
           await wait(delay);
           const card = this.makeCard(null);
-          const from = new V3(0, TABLE_Y + 0.03, 0), to = this.handOrigin(v);
+          const from = new V3(0, TABLE_Y + 0.03, 0);
+          const to = c === this.me ? this.frames[c].localToWorld(new V3(0, 1.0, SEAT_R - 0.36)) : this.handOrigin(c);
           const spin = Math.random() * 6;
           this.sfx('card');
           await tween(0.34, (t) => {
@@ -568,19 +974,22 @@ export class World {
             card.rotation.y = spin + t * 5;
           }, ease.out);
           this.scene.remove(card);
-          this.setHandCount(v, ++got[v]);
+          this.setHandCount(c, ++got[c]);
         })());
       }
     }
     await Promise.all(jobs);
   }
 
-  /** A seat slides `count` face-down cards onto the pile. */
-  async playCards(v, count) {
-    const actor = this.charAt[v];
+  /** A chair slides `count` face-down cards onto the pile. */
+  async playCards(c, count) {
+    const actor = this.charAt[c];
+    const fromMyFan = c === this.me && this.myFan.visible;
+    const fanPos = fromMyFan ? this.myFan.getWorldPosition(new V3()) : null;
+    if (fromMyFan) this.myFan.visible = false;
     if (actor) {
       // right hand picks from the fan, then stretches out over the table
-      actor.look.copy(CENTER);
+      if (c !== this.me) actor.look.copy(CENTER);
       actor.setRight('fan');
       await wait(0.3);
       actor.setRight('reach');
@@ -588,7 +997,7 @@ export class World {
       await wait(0.3);
       wait(0.2 + count * 0.14).then(() => { actor.setRight('rest'); actor.leanWant = 0; });
     }
-    const from = actor ? actor.getGrip(new V3()) : this.handOrigin(v);
+    const from = actor ? actor.getGrip(new V3()) : fanPos || this.handOrigin(c);
     this.lastPlayed = [];
     const jobs = [];
     for (let i = 0; i < count; i++) {
@@ -596,7 +1005,6 @@ export class World {
       card.visible = false;
       const a = Math.random() * Math.PI * 2, rad = 0.03 + Math.random() * 0.1;
       const to = new V3(Math.cos(a) * rad, TABLE_Y + 0.002 + this.pile.length * (CARD_T + 0.0003), Math.sin(a) * rad);
-      // bias the landing spot a little toward whoever played
       to.addScaledVector(new V3(from.x, 0, from.z).normalize(), 0.07);
       const yawTo = Math.random() * Math.PI * 2, yawFrom = yawTo + 2.5;
       this.pile.push(card);
@@ -614,29 +1022,44 @@ export class World {
       })());
     }
     await Promise.all(jobs);
+    if (fromMyFan && this.myHand.length) this.myFan.visible = !this.dead;
   }
 
-  /** Flip the last played cards up toward the camera. */
+  /** Orientation that shows a card's face to the camera, upright. */
+  faceCameraQuat(pos) {
+    const toCam = this.camera.position.clone().sub(pos).normalize();
+    const camUp = new V3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const y = toCam.clone().negate();                 // face (-y) toward the camera
+    const z = camUp.clone().addScaledVector(y, -camUp.dot(y)).normalize().negate(); // card top
+    const x = new V3().crossVectors(y, z);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  }
+
+  /** Flip the last played cards up toward the local camera. */
   async reveal(ranks, truth) {
     const cards = this.lastPlayed;
     const n = cards.length;
     const color = new THREE.Color(truth ? 0x2bff9a : 0xff3355);
+    const camFlat = this.camera.position.clone().setY(0);
+    const toCam = camFlat.lengthSq() > 0.01 ? camFlat.normalize() : new V3(0, 0, 1);
+    const right = new V3().crossVectors(UP, toCam).normalize();
     await Promise.all(cards.map(async (card, i) => {
       card.material = this.cardMats(ranks[i]);
-      const p0 = card.position.clone(), yaw0 = card.rotation.y;
-      const p1 = new V3((i - (n - 1) / 2) * 0.125, 1.16, 0.42);
+      const p0 = card.position.clone(), q0 = card.quaternion.clone();
+      const p1 = new V3(0, 1.12, 0).addScaledVector(toCam, 0.32).addScaledVector(right, (i - (n - 1) / 2) * 0.13);
+      const q1 = this.faceCameraQuat(p1);
       await wait(i * 0.16);
       this.sfx('flip');
       await tween(0.6, (t) => {
         card.position.lerpVectors(p0, p1, t);
-        card.rotation.set(lerp(0, Math.PI + 1.02, t), lerp(yaw0, 0, t), 0);
+        card.quaternion.slerpQuaternions(q0, q1, t);
         card.scale.setScalar(lerp(1, 1.55, t));
       }, ease.back);
-      const halo = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 2.1, CARD_H * 2.0), this.haloMat.clone());
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 2.3, CARD_H * 2.1), this.haloMat.clone());
       halo.material.color.copy(color).multiplyScalar(0.9);
       halo.material.opacity = 0;
-      halo.position.copy(p1).add(new V3(0, -0.006, -0.012));
-      halo.rotation.x = -0.55;
+      halo.position.copy(p1).addScaledVector(toCam, -0.012);
+      halo.lookAt(this.camera.position);
       halo.userData.noAO = true;
       this.scene.add(halo);
       this.halos.push(halo);
@@ -649,40 +1072,53 @@ export class World {
     const cards = this.lastPlayed;
     this.halos.splice(0).forEach((h) => this.scene.remove(h));
     await Promise.all(cards.map((card) => {
-      const p0 = card.position.clone(), rest = card.userData.rest, rx = card.rotation.x;
+      const p0 = card.position.clone(), q0 = card.quaternion.clone(), rest = card.userData.rest;
+      const q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, rest.yaw, 0));
       return tween(0.5, (t) => {
         card.position.lerpVectors(p0, rest.pos, t);
-        card.rotation.set(lerp(rx, Math.PI, t), 0, lerp(0, rest.yaw, t));
+        card.quaternion.slerpQuaternions(q0, q1, t);
         card.scale.setScalar(lerp(1.55, 1, t));
       });
     }));
   }
 
+  /** Caller jabs a finger at the accused. */
+  pointAt(cFrom, cTo) {
+    const c = this.charAt[cFrom];
+    if (!c) return;
+    c.setRight('point', this.headPos(cTo));
+    c.leanWant = 0.6;
+    wait(1.7).then(() => { c.setRight('rest'); c.leanWant = 0; });
+  }
+
   /** The loser of a call downs glass `k`. Resolves once the outcome has played. */
-  async drink(v, k, out) {
-    const gl = this.glasses[v][k];
-    const frame = this.frames[v];
+  async drink(cIdx, k, out) {
+    const gl = this.glasses[cIdx][k];
+    const frame = this.frames[cIdx];
     const u = this.post.uniforms;
-    const c = this.charAt[v];
-    const me = !c;
-    this.focus.copy(me ? CENTER : this.headPos(v));
+    const c = this.charAt[cIdx];
+    const me = cIdx === this.me;
     const home = gl.home;
-    this.setExpr(v, 'nervous', 3);
+    this.stopPick();
+    this.setExpr(cIdx, 'nervous', 3);
     if (c) {
       // the hand goes to the glass, carries it to the mouth, tips it, puts it back
       const homeWorld = frame.localToWorld(home.clone());
-      c.look.copy(homeWorld);
+      if (!me) c.look.copy(homeWorld);
       c.leanWant = 0.9;
       c.setRight('grip', homeWorld.clone().add(new V3(0, 0.03, 0)));
       await wait(0.6);
       this.sfx('lift');
       this.carry = { gl, c, frame, tilt: 0 };
       c.leanWant = 0;
-      c.look.copy(CENTER);
-      c.setRight('grip', c.getMouth(new V3()).add(new V3(0, -0.07, 0)));
+      if (!me) c.look.copy(CENTER);
+      const mouth = me
+        ? this.camera.position.clone().addScaledVector(this.viewDir(), 0.16).add(new V3(0, -0.09, 0))
+        : c.getMouth(new V3()).add(new V3(0, -0.07, 0));
+      c.setRight('grip', mouth);
       await wait(0.75);
       this.sfx('gulp');
-      await tween(0.7, (t) => { this.carry.tilt = t; gl.liquid.scale.y = Math.max(1 - t, 0.02); }, ease.linear);
+      await tween(0.7, (t) => { this.carry.tilt = t; gl.liquid.scale.y = Math.max(1 - t, 0.02); if (me) u.uWoozy.value = t * 0.7; }, ease.linear);
       gl.liquid.visible = false;
       await wait(0.2);
       tween(0.35, (t) => { this.carry.tilt = 1 - t; });
@@ -694,20 +1130,6 @@ export class World {
       tween(0.15, (t) => { gl.g.position.lerpVectors(p0, home, t); gl.g.rotation.set(0, 0, 0); });
       c.leanWant = 0;
       c.setRight('rest');
-    } else {
-      const target = frame.worldToLocal(new V3(0, 1.41, 1.5).applyAxisAngle(new V3(0, 1, 0), -v * Math.PI / 2));
-      await wait(0.5);
-      this.sfx('lift');
-      await tween(0.8, (t) => { gl.g.position.lerpVectors(home, target, t); gl.g.position.y += Math.sin(t * Math.PI) * 0.05; });
-      this.sfx('gulp');
-      await tween(0.7, (t) => {
-        gl.g.rotation.x = t * 1.35;
-        gl.liquid.scale.y = Math.max(1 - t, 0.02);
-        u.uWoozy.value = t * 0.7;
-      }, ease.linear);
-      gl.liquid.visible = false;
-      await wait(0.25);
-      await tween(0.7, (t) => { gl.g.position.lerpVectors(target, home, t); gl.g.rotation.x = (1 - t) * 1.35; gl.g.position.y += Math.sin(t * Math.PI) * 0.04; });
     }
     // suspense
     this.sfx('heart');
@@ -717,11 +1139,18 @@ export class World {
       this.flash(0xff2a2a, 2.2);
       tween(0.4, (t) => { u.uDanger.value = Math.sin(t * Math.PI) * 0.9 + (me ? t * 0.35 : 0); });
       if (me) {
-        tween(1.2, (t) => { u.uFade.value = t * 0.82; u.uWoozy.value = 1.2 + t; }, ease.in);
-        await wait(1.6);
-        await tween(1.0, (t) => { u.uFade.value = 0.82 * (1 - t); u.uWoozy.value = 2.2 * (1 - t); u.uDanger.value = 0.35 * (1 - t); });
+        // you go limp too: the camera rides your head down, then you watch as a ghost
+        this.dead = true;
+        this.myFan.visible = false;
+        this.ghostEye = this.frames[cIdx].localToWorld(new V3(0, 1.55, SEAT_R + 0.1));
+        this.followHeadUntil = this.time + 3.2;
+        if (c) c.startRagdoll();
+        tween(1.2, (t) => { u.uFade.value = t * 0.45; u.uWoozy.value = 1.2 + t; }, ease.in);
+        await wait(0.75);
+        this.sfx('thud');
+        await wait(1.4);
+        await tween(1.2, (t) => { u.uFade.value = 0.45 * (1 - t); u.uWoozy.value = 2.2 * (1 - t); u.uDanger.value = 0.35 * (1 - t); });
       } else {
-        // limp: topples off the stool, away from the table
         c.startRagdoll();
         await wait(0.75);
         this.sfx('thud');
@@ -730,24 +1159,30 @@ export class World {
     } else {
       this.sfx('safe');
       this.flash(0x9dffc4, 1.2);
-      this.setExpr(v, 'happy', 2.5);
+      this.setExpr(cIdx, 'happy', 2.5);
       await tween(0.8, (t) => { if (me) u.uWoozy.value = 1.2 * (1 - t); });
     }
-    this.focus.copy(CENTER);
   }
 
-  // ------------------------------------------------------------------ frame
+  /** Radio level 0..1 from the music analyser: the dial breathes with the beat. */
+  setRadioLevel(level) {
+    this.dialMat.emissiveIntensity = 0.75 + level * 0.9;
+    this.radioLed.material.color.setRGB(1, 0.54, 0.16).multiplyScalar(1.5 + level * 4);
+  }
+
+  // ================================================================== frame
   update(dt) {
     const t = this.time += dt;
+
+    // local player's head follows the view
+    if (this.me >= 0 && this.charAt[this.me] && !this.dead) this.charAt[this.me].setAngles(this.view.yaw, this.view.pitch);
     for (const c of this.chars) if (c.group.parent) c.update(t, dt);
     if (this.carry) {
-      // a glass in someone's hand follows the grip
       const { gl, c, frame, tilt } = this.carry;
       gl.g.position.copy(frame.worldToLocal(c.getGrip(new V3()))).y -= 0.03;
       gl.g.rotation.x = tilt * 1.3;
     }
     if (this.mode === 'menu') {
-      // idle chatter on the backdrop
       const who = Math.floor(Math.abs(t) / 4) % 4;
       const at = this.headPos(who);
       this.chars.forEach((c) => c.look.copy(c === this.charAt[who] ? CENTER : at));
@@ -760,50 +1195,102 @@ export class World {
     this.post.uniforms.uTime.value = t;
     this.spot.color.copy(this.lampTint);
     this.spot.intensity = 15 * (1 + Math.sin(t * 13) * 0.006);
+    // candle flicker
+    const fl = 0.85 + Math.sin(t * 17) * 0.06 + Math.sin(t * 5.3) * 0.08;
+    this.flame.scale.set(0.8, 1.6 * fl, 0.8);
+    this.boothLight.intensity = 2.2 * fl;
+    // clock shows the real local time
+    const now = new Date();
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000, min = now.getMinutes() + sec / 60, hr = (now.getHours() % 12) + min / 60;
+    this.clockHands[0].rotation.z = -hr / 12 * Math.PI * 2;
+    this.clockHands[1].rotation.z = -min / 60 * Math.PI * 2;
+    this.clockHands[2].rotation.z = -sec / 60 * Math.PI * 2;
 
-    // glass picking: your remaining shots bob, the hovered one lifts and glows
-    if (this.pick) {
-      this.pickHalo.visible = this.pick.hover >= 0;
-      this.glasses[0].forEach((gl, k) => {
-        if (!this.pick.remaining.has(k)) return;
-        const hot = k === this.pick.hover;
-        const y = gl.home.y + (hot ? 0.035 : 0.006 + Math.sin(t * 4 + k * 0.9) * 0.004);
-        gl.g.position.y = lerp(gl.g.position.y, y, 1 - Math.exp(-dt * 14));
-        gl.g.scale.setScalar(lerp(gl.g.scale.x, hot ? 1.25 : 1, 1 - Math.exp(-dt * 14)));
-        if (hot) this.pickHalo.position.set(gl.home.x, TABLE_Y + 0.002, gl.home.z);
-      });
-    } else {
-      for (const gl of this.glasses[0]) if (gl.g.scale.x !== 1) gl.g.scale.setScalar(1);
+    // hovering table card
+    if (this.tableCard.visible) {
+      const k = t - this.tableCard.userData.t0;
+      this.tableCardMesh.rotation.z = 0;
+      this.tableCard.rotation.y = k * 1.1;
+      this.tableCardMesh.position.y = Math.sin(k * 2.2) * 0.02;
+      this.tableCardHalo.lookAt(this.camera.position);
     }
 
     // turn ring
     const ring = this.ringMat.uniforms;
-    ring.uOn.value = lerp(ring.uOn.value, this.turnView >= 0 ? 1 : 0, 1 - Math.exp(-dt * 6));
-    if (this.turnView >= 0) {
-      const want = this.turnView * Math.PI / 2;
+    ring.uOn.value = lerp(ring.uOn.value, this.turnChair >= 0 ? 1 : 0, damp(6, dt));
+    if (this.turnChair >= 0) {
+      const want = this.turnChair * Math.PI / 2;
       let d = want - this.ringAngle;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.ringAngle += d * (1 - Math.exp(-dt * 7));
+      this.ringAngle += d * damp(7, dt);
       ring.uDir.value.set(-Math.sin(this.ringAngle), -Math.cos(this.ringAngle));
-      ring.uColor.value.set(this.turnView === 0 ? 0x4dffd2 : 0xffc45e);
+      ring.uColor.value.set(this.turnChair === this.me ? 0x4dffd2 : 0xffc45e);
     }
 
-    // camera
-    const k = 1 - Math.exp(-dt * 2.6);
-    const want = new V3(), look = new V3();
-    if (this.mode === 'menu') {
+    // ---------------------------------------------------------- camera
+    if (this.mode === 'menu' || this.me < 0) {
+      const k = damp(2.6, dt);
       const a = t * 0.06 + 0.6;
-      want.set(Math.sin(a) * 2.9, 1.72 + Math.sin(t * 0.2) * 0.08, Math.cos(a) * 2.75 - 0.05);
-      look.set(0, 1.0, 0);
+      const want = new V3(Math.sin(a) * 2.9, 1.72 + Math.sin(t * 0.2) * 0.08, Math.cos(a) * 2.75 - 0.05);
+      this.camera.position.lerp(want, k);
+      this.camLook.lerp(new V3(0, 1.0, 0), k);
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.camLook);
     } else {
-      want.set(this.mouse.x * 0.07, 1.54 - this.mouse.y * 0.035, 1.8);
-      look.copy(CENTER).lerp(this.focus, 0.1);
-      look.x += this.mouse.x * 0.12; look.y -= this.mouse.y * 0.06;
+      const c = this.charAt[this.me];
+      const dir = this.viewDir();
+      let eye;
+      if (this.dead && t < this.followHeadUntil && c) {
+        eye = c.getHead(new V3()).add(new V3(0, 0.12, 0)); // ride the fall
+      } else if (this.dead) {
+        eye = this.ghostEye;                        // watch from where you sat
+      } else {
+        eye = c ? c.getEye(new V3()) : this.frames[this.me].localToWorld(new V3(0, 1.36, SEAT_R - 0.05));
+        eye.addScaledVector(dir, 0.05);
+      }
+      const falling = this.dead && t < this.followHeadUntil;
+      this.camera.position.lerp(eye, this.dead ? damp(falling ? 20 : 4, dt) : 1);
+      // while you fall, you stare at the table you are falling from
+      this.camera.lookAt(falling ? CENTER : this.camera.position.clone().add(dir));
     }
-    this.camera.position.lerp(want, k);
-    this.lookNow.lerp(look, k);
-    this.camera.lookAt(this.lookNow);
     if (this.debugCam) { this.camera.position.fromArray(this.debugCam.pos); this.camera.lookAt(...this.debugCam.look); }
+    this.camera.updateMatrixWorld();
+
+    // ------------------------------------------- your cards and glasses
+    const meChar = this.me >= 0 ? this.charAt[this.me] : null;
+    if (this.myFan.visible) {
+      const anchor = meChar ? meChar.group.localToWorld(FAN_SPOT.clone()) : this.frames[this.me].localToWorld(new V3(0, 1.08, SEAT_R - 0.42));
+      this.myFan.position.lerp(anchor, damp(14, dt));
+      this.myFan.lookAt(this.camera.position);
+    }
+    if (meChar) meChar.holdOverride = this.myFan.visible ? HOLD_SPOT : null;
+    this.hover = this.pickAt(this.aim);
+    if (this.myFan.visible) {
+      this.myFanCards.forEach((fc, i) => {
+        if (!fc.pivot.visible) return;
+        const sel = this.selected.has(i);
+        const hot = this.selectable && this.hover && this.hover.type === 'card' && this.hover.index === i;
+        fc.lift = lerp(fc.lift, sel ? 0.03 : hot ? 0.012 : 0, damp(16, dt));
+        fc.glow = lerp(fc.glow, sel ? 1 : hot ? 0.5 : 0, damp(16, dt));
+        fc.card.position.y = 0.055 + fc.lift;
+        if (fc.face) {
+          fc.face.emissive.setRGB(0.3 + fc.glow * 0.2, 1, 0.85);
+          fc.face.emissiveIntensity = 0.08 + fc.glow * 0.25;
+        }
+      });
+    }
+    if (this.pick && this.me >= 0) {
+      const hk = this.hover && this.hover.type === 'glass' ? this.hover.index : -1;
+      this.pickHalo.visible = hk >= 0;
+      this.glasses[this.me].forEach((gl, k) => {
+        if (!this.pick.remaining.has(k)) return;
+        const hot = k === hk;
+        const y = gl.home.y + (hot ? 0.035 : 0.006 + Math.sin(t * 4 + k * 0.9) * 0.004);
+        gl.g.position.y = lerp(gl.g.position.y, y, damp(14, dt));
+        gl.g.scale.setScalar(lerp(gl.g.scale.x, hot ? 1.25 : 1, damp(14, dt)));
+        if (hot) this.pickHalo.position.copy(this.frames[this.me].localToWorld(gl.home.clone())).setY(TABLE_Y + 0.002);
+      });
+    }
 
     this.post.render(dt);
   }

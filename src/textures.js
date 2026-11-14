@@ -1,5 +1,9 @@
 // Every texture in the game is painted at start-up on a canvas: no image files.
+// (Fonts must be loaded before these run; main.js waits for them.)
 import * as THREE from 'three';
+
+const SERIF = '"Playfair Display", Georgia, serif';
+const COND = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 
 function mk(w, h) {
   const c = document.createElement('canvas');
@@ -7,9 +11,9 @@ function mk(w, h) {
   return [c, c.getContext('2d')];
 }
 
-function tex(c, repeat) {
+export function tex(c, repeat, linear = false) {
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  t.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   return t;
@@ -29,6 +33,14 @@ function rr(g, x, y, w, h, r) {
   g.closePath();
 }
 
+function grain(g, w, h, n, a) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = R() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a * 1.6})`;
+    g.fillRect(R() * w, R() * h, 1 + R() * 1.5, 1 + R() * 1.5);
+  }
+}
+
+// ---------------------------------------------------------------- materials
 export function woodTexture(base, dark, planks, repeat) {
   const [c, g] = mk(512, 512);
   g.fillStyle = base; g.fillRect(0, 0, 512, 512);
@@ -38,8 +50,7 @@ export function woodTexture(base, dark, planks, repeat) {
     g.fillRect(i * pw, 0, pw, 512);
     g.fillStyle = 'rgba(0,0,0,0.55)';
     g.fillRect(i * pw, 0, 2, 512);
-    const off = R() * 512;
-    g.fillRect(i * pw, off, pw, 2);
+    g.fillRect(i * pw, R() * 512, pw, 2);
   }
   g.strokeStyle = dark;
   for (let i = 0; i < 420; i++) {
@@ -55,26 +66,25 @@ export function woodTexture(base, dark, planks, repeat) {
   return tex(c, repeat);
 }
 
-export function feltTexture() {
+export function feltTexture(c1 = '#17705f', c2 = '#0b4238', logo = true) {
   const [c, g] = mk(1024, 1024);
   const grad = g.createRadialGradient(512, 512, 60, 512, 512, 512);
-  grad.addColorStop(0, '#17705f');
-  grad.addColorStop(1, '#0b4238');
+  grad.addColorStop(0, c1);
+  grad.addColorStop(1, c2);
   g.fillStyle = grad; g.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 26000; i++) {
-    g.fillStyle = R() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
-    g.fillRect(R() * 1024, R() * 1024, 2, 2);
+  grain(g, 1024, 1024, 26000, 0.035);
+  if (logo) {
+    g.strokeStyle = 'rgba(232,196,120,0.55)';
+    g.lineWidth = 5;
+    g.beginPath(); g.arc(512, 512, 430, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(512, 512, 412, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(512, 512, 150, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(232,196,120,0.3)';
+    g.font = `italic 900 170px ${SERIF}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('G', 512, 522);
   }
-  g.strokeStyle = 'rgba(232,196,120,0.55)';
-  g.lineWidth = 5;
-  g.beginPath(); g.arc(512, 512, 430, 0, Math.PI * 2); g.stroke();
-  g.lineWidth = 2;
-  g.beginPath(); g.arc(512, 512, 412, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.arc(512, 512, 150, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(232,196,120,0.3)';
-  g.font = 'italic 900 170px Georgia, serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('G', 512, 522);
   return tex(c);
 }
 
@@ -85,17 +95,13 @@ export function brickTexture() {
   for (let row = 0; row < 16; row++) {
     for (let col = -1; col < 7; col++) {
       const x = col * bw + (row % 2 ? bw / 2 : 0), y = row * bh;
-      const l = 14 + R() * 12;
-      g.fillStyle = `hsl(${342 + R() * 22}, ${18 + R() * 14}%, ${l}%)`;
+      g.fillStyle = `hsl(${342 + R() * 22}, ${18 + R() * 14}%, ${14 + R() * 12}%)`;
       g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
       g.fillStyle = 'rgba(255,255,255,0.03)';
       g.fillRect(x + 2, y + 2, bw - 4, 3);
     }
   }
-  for (let i = 0; i < 5000; i++) {
-    g.fillStyle = `rgba(0,0,0,${R() * 0.25})`;
-    g.fillRect(R() * 512, R() * 512, 2, 2);
-  }
+  grain(g, 512, 512, 5000, 0.08);
   return tex(c, [5, 2]);
 }
 
@@ -118,102 +124,275 @@ export function rugTexture() {
   return tex(c);
 }
 
+export function leatherTexture(color) {
+  const [c, g] = mk(256, 256);
+  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2200; i++) {
+    g.fillStyle = `rgba(0,0,0,${R() * 0.12})`;
+    g.beginPath(); g.arc(R() * 256, R() * 256, 1 + R() * 2.5, 0, Math.PI * 2); g.fill();
+  }
+  grain(g, 256, 256, 3000, 0.03);
+  return tex(c, [2, 2]);
+}
+
 // ---------------------------------------------------------------------- cards
 export const RANK_INFO = {
-  A: { name: 'Ace', plural: 'Aces', color: '#ff5d5d', glyph: 'A' },
-  K: { name: 'King', plural: 'Kings', color: '#ffb23e', glyph: 'K' },
-  Q: { name: 'Queen', plural: 'Queens', color: '#a57bff', glyph: 'Q' },
-  J: { name: 'Joker', plural: 'Jokers', color: '#27d9b5', glyph: '★' },
+  A: { name: 'Ace', plural: 'Aces', color: '#a3182e', css: '#ff5d6c' },
+  K: { name: 'King', plural: 'Kings', color: '#1d3f8f', css: '#6f9bff' },
+  Q: { name: 'Queen', plural: 'Queens', color: '#5a2490', css: '#b98bff' },
 };
+export const CARD_W = 512, CARD_H = 716;
+
+function foilGradient(g, x0, y0, x1, y1) {
+  const f = g.createLinearGradient(x0, y0, x1, y1);
+  f.addColorStop(0, '#7a5518');
+  f.addColorStop(0.28, '#f6dc8a');
+  f.addColorStop(0.5, '#b8862e');
+  f.addColorStop(0.72, '#ffe9a6');
+  f.addColorStop(1, '#8a6220');
+  return f;
+}
+
+// emblems drawn around (0,0), roughly 100 units wide
+function emblemPath(g, rank) {
+  g.beginPath();
+  if (rank === 'K') { // crown
+    g.moveTo(-50, 30); g.lineTo(-56, -22); g.lineTo(-28, 4); g.lineTo(0, -40); g.lineTo(28, 4); g.lineTo(56, -22); g.lineTo(50, 30);
+    g.closePath();
+    g.rect(-50, 36, 100, 14);
+  } else if (rank === 'Q') { // tiara
+    g.moveTo(-54, 34);
+    g.quadraticCurveTo(-58, -6, -36, -14); g.quadraticCurveTo(-30, 8, -16, 6);
+    g.quadraticCurveTo(-10, -30, 0, -44); g.quadraticCurveTo(10, -30, 16, 6);
+    g.quadraticCurveTo(30, 8, 36, -14); g.quadraticCurveTo(58, -6, 54, 34);
+    g.closePath();
+  } else { // four-point star
+    g.moveTo(0, -52); g.quadraticCurveTo(8, -8, 52, 0); g.quadraticCurveTo(8, 8, 0, 52);
+    g.quadraticCurveTo(-8, 8, -52, 0); g.quadraticCurveTo(-8, -8, 0, -52);
+    g.closePath();
+  }
+}
+
+function emblemJewels(g, rank, fill) {
+  g.fillStyle = fill;
+  const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+  if (rank === 'K') { dot(-56, -28, 7); dot(0, -47, 8); dot(56, -28, 7); }
+  else if (rank === 'Q') { dot(0, -52, 8); dot(-36, -20, 5); dot(36, -20, 5); }
+  else dot(0, 0, 9);
+}
+
+/**
+ * Paints one side of a card twice: the colour canvas and a "surface" canvas
+ * (R = bump height, G = roughness, B = metalness) so the gold foil shines.
+ */
+function cardCanvases(paint) {
+  const [c, g] = mk(CARD_W, CARD_H);
+  const [s, h] = mk(CARD_W, CARD_H);
+  paint(g, h);
+  return { color: c, surface: s };
+}
+
+function paperBase(g, h, tint) {
+  const p = g.createRadialGradient(CARD_W / 2, CARD_H * 0.45, 40, CARD_W / 2, CARD_H / 2, CARD_H * 0.75);
+  p.addColorStop(0, '#fbf6ea');
+  p.addColorStop(1, tint);
+  g.fillStyle = p; g.fillRect(0, 0, CARD_W, CARD_H);
+  // linen weave
+  g.globalAlpha = 0.05;
+  g.fillStyle = '#6b5a3a';
+  for (let y = 0; y < CARD_H; y += 3) g.fillRect(0, y, CARD_W, 1);
+  for (let x = 0; x < CARD_W; x += 3) g.fillRect(x, 0, 1, CARD_H);
+  g.globalAlpha = 1;
+  grain(g, CARD_W, CARD_H, 9000, 0.025);
+  // surface: paper is rough, not metallic, slightly bumpy
+  h.fillStyle = 'rgb(110, 185, 0)'; h.fillRect(0, 0, CARD_W, CARD_H);
+  for (let i = 0; i < 14000; i++) {
+    const v = 90 + R() * 50;
+    h.fillStyle = `rgb(${v | 0}, 185, 0)`;
+    h.fillRect(R() * CARD_W, R() * CARD_H, 2, 2);
+  }
+}
+
+const FOIL_SURFACE = 'rgb(200, 60, 255)'; // raised, glossy, metallic
 
 function cardFace(rank) {
   const info = RANK_INFO[rank];
-  const [c, g] = mk(256, 360);
-  g.fillStyle = '#f6f1e7'; g.fillRect(0, 0, 256, 360);
-  g.strokeStyle = info.color; g.lineWidth = 6;
-  rr(g, 14, 14, 228, 332, 18); g.stroke();
-  g.fillStyle = info.color;
-  g.globalAlpha = 0.12;
-  g.beginPath(); g.arc(128, 180, 86, 0, Math.PI * 2); g.fill();
-  g.globalAlpha = 1;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '900 150px "Segoe UI", Arial, sans-serif';
-  g.fillText(info.glyph, 128, 188);
-  g.font = '800 40px "Segoe UI", Arial, sans-serif';
-  g.fillText(info.glyph, 46, 54);
-  g.save(); g.translate(210, 306); g.rotate(Math.PI); g.fillText(info.glyph, 0, 0); g.restore();
-  g.font = '700 19px "Segoe UI", Arial, sans-serif';
-  g.fillStyle = '#2b2530';
-  g.fillText(info.name.toUpperCase(), 128, 300);
-  return c;
+  return cardCanvases((g, h) => {
+    paperBase(g, h, '#efe4cc');
+    const both = (fn) => { fn(g, foilGradient(g, 0, 0, CARD_W, CARD_H)); fn(h, FOIL_SURFACE); };
+
+    // borders: ink hairline + gold foil frame with corner notches
+    g.strokeStyle = info.color; g.lineWidth = 3;
+    rr(g, 18, 18, CARD_W - 36, CARD_H - 36, 26); g.stroke();
+    both((x, s) => {
+      x.strokeStyle = s; x.lineWidth = 7;
+      rr(x, 32, 32, CARD_W - 64, CARD_H - 64, 18); x.stroke();
+      x.lineWidth = 2;
+      rr(x, 44, 44, CARD_W - 88, CARD_H - 88, 12); x.stroke();
+    });
+
+    // central medallion
+    const cx = CARD_W / 2, cy = CARD_H / 2 + 10;
+    g.save();
+    g.translate(cx, cy);
+    const halo = g.createRadialGradient(0, 0, 20, 0, 0, 190);
+    halo.addColorStop(0, info.color + '30');
+    halo.addColorStop(1, info.color + '00');
+    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, 190, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = info.color; g.globalAlpha = 0.22; g.lineWidth = 1.5;
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      g.beginPath(); g.moveTo(Math.cos(a) * 128, Math.sin(a) * 128); g.lineTo(Math.cos(a) * 172, Math.sin(a) * 172); g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+    both((x, s) => {
+      x.save(); x.translate(cx, cy);
+      x.strokeStyle = s; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 126, 0, Math.PI * 2); x.stroke();
+      x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 112, 0, Math.PI * 2); x.stroke();
+      x.restore();
+    });
+    // the big letter: deep ink with a foil rim
+    g.save(); g.translate(cx, cy);
+    g.font = `italic 900 210px ${SERIF}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = 'rgba(40,20,0,0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 5;
+    g.fillStyle = info.color; g.fillText(rank, 0, 10);
+    g.shadowColor = 'transparent';
+    g.lineWidth = 3; g.strokeStyle = foilGradient(g, -90, -90, 90, 90); g.strokeText(rank, 0, 10);
+    g.restore();
+    h.save(); h.translate(cx, cy); h.font = `italic 900 210px ${SERIF}`; h.textAlign = 'center'; h.textBaseline = 'middle';
+    h.fillStyle = 'rgb(170, 120, 0)'; h.fillText(rank, 0, 10); // embossed ink
+    h.lineWidth = 3; h.strokeStyle = FOIL_SURFACE; h.strokeText(rank, 0, 10);
+    h.restore();
+
+    // emblem above the medallion (foil)
+    both((x, s) => {
+      x.save(); x.translate(cx, cy - 185); x.scale(0.62, 0.62);
+      emblemPath(x, rank); x.fillStyle = s; x.fill();
+      emblemJewels(x, rank, s === FOIL_SURFACE ? s : info.color);
+      x.restore();
+    });
+
+    // rank name below
+    g.fillStyle = '#2a2026';
+    g.font = `600 30px ${COND}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if ('letterSpacing' in g) g.letterSpacing = '10px';
+    g.fillText(info.name.toUpperCase(), cx + 5, cy + 178);
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+
+    // corner indices (top-left, and rotated bottom-right)
+    const corner = (x) => {
+      x.font = `900 76px ${SERIF}`;
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(rank, 0, 0);
+    };
+    for (const [px, py, rot] of [[86, 100, 0], [CARD_W - 86, CARD_H - 100, Math.PI]]) {
+      g.save(); g.translate(px, py); g.rotate(rot);
+      g.fillStyle = info.color; corner(g);
+      g.translate(0, 64); g.scale(0.26, 0.26);
+      emblemPath(g, rank); g.fillStyle = foilGradient(g, -60, -60, 60, 60); g.fill();
+      g.restore();
+      h.save(); h.translate(px, py); h.rotate(rot);
+      h.fillStyle = 'rgb(170, 120, 0)'; corner(h);
+      h.translate(0, 64); h.scale(0.26, 0.26);
+      emblemPath(h, rank); h.fillStyle = FOIL_SURFACE; h.fill();
+      h.restore();
+    }
+  });
 }
 
 function cardBack() {
-  const [c, g] = mk(256, 360);
-  g.fillStyle = '#161226'; g.fillRect(0, 0, 256, 360);
-  g.save();
-  rr(g, 16, 16, 224, 328, 16); g.clip();
-  g.fillStyle = '#231a3d'; g.fillRect(0, 0, 256, 360);
-  g.strokeStyle = 'rgba(255,93,143,0.5)'; g.lineWidth = 2;
-  for (let i = -8; i < 16; i++) {
-    g.beginPath(); g.moveTo(i * 30, 0); g.lineTo(i * 30 + 360, 360); g.stroke();
-    g.beginPath(); g.moveTo(i * 30 + 360, 0); g.lineTo(i * 30, 360); g.stroke();
-  }
-  g.restore();
-  g.strokeStyle = '#ff5d8f'; g.lineWidth = 4;
-  rr(g, 16, 16, 224, 328, 16); g.stroke();
-  g.fillStyle = '#161226';
-  g.beginPath(); g.arc(128, 180, 50, 0, Math.PI * 2); g.fill();
-  g.stroke();
-  g.fillStyle = '#ff5d8f';
-  g.font = 'italic 900 62px Georgia, serif';
+  return cardCanvases((g, h) => {
+    const W = CARD_W, H = CARD_H;
+    g.fillStyle = '#ece0c6'; g.fillRect(0, 0, W, H);
+    h.fillStyle = 'rgb(110, 185, 0)'; h.fillRect(0, 0, W, H);
+    // inner field: deep oxblood lacquer
+    const field = g.createLinearGradient(0, 0, W, H);
+    field.addColorStop(0, '#3d0a16'); field.addColorStop(0.5, '#5a1222'); field.addColorStop(1, '#3a0914');
+    g.fillStyle = field; rr(g, 30, 30, W - 60, H - 60, 20); g.fill();
+    h.fillStyle = 'rgb(120, 110, 0)'; rr(h, 30, 30, W - 60, H - 60, 20); h.fill(); // glossy lacquer
+
+    // guilloche rosettes, mirrored so the back looks the same either way up
+    const rosette = (x, cx, cy, r0, r1, petals, col, lw, alpha) => {
+      x.save(); x.translate(cx, cy); x.strokeStyle = col; x.lineWidth = lw; x.globalAlpha = alpha;
+      for (let k = 0; k < 18; k++) {
+        x.beginPath();
+        for (let i = 0; i <= 360; i++) {
+          const a = (i / 360) * Math.PI * 2;
+          const r = r0 + (r1 - r0) * (0.5 + 0.5 * Math.sin(a * petals + k * 0.35));
+          const px = Math.cos(a + k * 0.02) * r, py = Math.sin(a + k * 0.02) * r * 1.25;
+          i ? x.lineTo(px, py) : x.moveTo(px, py);
+        }
+        x.stroke();
+      }
+      x.restore();
+    };
+    g.save(); rr(g, 30, 30, W - 60, H - 60, 20); g.clip();
+    rosette(g, W / 2, H / 2, 120, 210, 12, '#e9c46a', 1, 0.42);
+    rosette(g, W / 2, H / 2, 60, 110, 8, '#e9c46a', 1, 0.5);
+    // diagonal lattice
+    g.strokeStyle = 'rgba(233,196,106,0.13)'; g.lineWidth = 1;
+    for (let i = -H; i < W + H; i += 18) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke();
+      g.beginPath(); g.moveTo(i + H, 0); g.lineTo(i, H); g.stroke();
+    }
+    g.restore();
+    h.save(); rr(h, 30, 30, W - 60, H - 60, 20); h.clip();
+    rosette(h, W / 2, H / 2, 120, 210, 12, 'rgb(170,70,255)', 1, 0.5);
+    h.restore();
+
+    const both = (fn) => { fn(g, foilGradient(g, 0, 0, W, H)); fn(h, FOIL_SURFACE); };
+    both((x, s) => {
+      x.strokeStyle = s; x.lineWidth = 6; rr(x, 30, 30, W - 60, H - 60, 20); x.stroke();
+      x.lineWidth = 2; rr(x, 48, 48, W - 96, H - 96, 12); x.stroke();
+      // corner fans
+      for (const [cx, cy, rot] of [[48, 48, 0], [W - 48, 48, Math.PI / 2], [W - 48, H - 48, Math.PI], [48, H - 48, -Math.PI / 2]]) {
+        x.save(); x.translate(cx, cy); x.rotate(rot);
+        for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(0, 0, 18 + i * 9, 0, Math.PI / 2); x.lineWidth = 1.6; x.stroke(); }
+        x.restore();
+      }
+      // centre medallion
+      x.save(); x.translate(W / 2, H / 2);
+      x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 70, 0, Math.PI * 2); x.stroke();
+      x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 58, 0, Math.PI * 2); x.stroke();
+      x.restore();
+    });
+    g.fillStyle = '#3d0a16'; g.beginPath(); g.arc(W / 2, H / 2, 56, 0, Math.PI * 2); g.fill();
+    g.font = `italic 900 92px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = foilGradient(g, W / 2 - 50, H / 2 - 50, W / 2 + 50, H / 2 + 50); g.fillText('G', W / 2, H / 2 + 6);
+    h.font = `italic 900 92px ${SERIF}`; h.textAlign = 'center'; h.textBaseline = 'middle';
+    h.fillStyle = FOIL_SURFACE; h.fillText('G', W / 2, H / 2 + 6);
+  });
+}
+
+/** { A, K, Q, back } -> { color: canvas, surface: canvas } */
+export function makeCardArt() {
+  return { A: cardFace('A'), K: cardFace('K'), Q: cardFace('Q'), back: cardBack() };
+}
+
+/** Big label floating over the table: "KING'S TABLE". */
+export function tableLabel(rank) {
+  const info = RANK_INFO[rank];
+  const [c, g] = mk(1024, 300);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('G', 128, 184);
-  return c;
+  g.font = `600 44px ${COND}`;
+  if ('letterSpacing' in g) g.letterSpacing = '16px';
+  g.fillStyle = 'rgba(255,240,210,0.85)';
+  g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 14;
+  g.fillText('THIS ROUND', 520, 62);
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  g.font = `italic 900 136px ${SERIF}`;
+  g.shadowColor = info.css; g.shadowBlur = 36;
+  g.fillStyle = foilGradient(g, 200, 100, 820, 260);
+  g.fillText(`${info.name}'s Table`, 512, 178);
+  g.shadowBlur = 0;
+  g.lineWidth = 2; g.strokeStyle = 'rgba(60,30,0,0.6)'; g.strokeText(`${info.name}'s Table`, 512, 178);
+  return tex(c);
 }
 
-export function cardCanvases() {
-  return { A: cardFace('A'), K: cardFace('K'), Q: cardFace('Q'), J: cardFace('J'), back: cardBack() };
-}
-
-export function cardTextures(canvases) {
-  const out = {};
-  for (const k of Object.keys(canvases)) out[k] = tex(canvases[k]);
-  return out;
-}
-
-// --------------------------------------------------------------------- faces
-// LED visor expressions; drawn white, tinted per character by the material.
-export function visorTextures() {
-  const draw = (fn) => {
-    const [c, g] = mk(256, 128);
-    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128);
-    g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
-    fn(g);
-    return tex(c);
-  };
-  const both = (g, fn) => { fn(84); fn(172); };
-  return {
-    neutral: draw((g) => both(g, (x) => { rr(g, x - 15, 38, 30, 46, 12); g.fill(); })),
-    blink: draw((g) => both(g, (x) => { rr(g, x - 19, 58, 38, 9, 4); g.fill(); })),
-    happy: draw((g) => both(g, (x) => { g.beginPath(); g.arc(x, 74, 20, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); })),
-    nervous: draw((g) => {
-      both(g, (x) => { g.beginPath(); g.arc(x + 12, 52, 11, 0, Math.PI * 2); g.fill(); });
-      g.lineWidth = 6; g.beginPath(); g.moveTo(98, 100);
-      for (let i = 1; i <= 6; i++) g.lineTo(98 + i * 10, i % 2 ? 92 : 100);
-      g.stroke();
-    }),
-    angry: draw((g) => {
-      g.beginPath(); g.moveTo(62, 40); g.lineTo(108, 62); g.lineTo(104, 82); g.lineTo(64, 78); g.fill();
-      g.beginPath(); g.moveTo(194, 40); g.lineTo(148, 62); g.lineTo(152, 82); g.lineTo(192, 78); g.fill();
-    }),
-    shock: draw((g) => both(g, (x) => { g.beginPath(); g.arc(x, 62, 20, 0, Math.PI * 2); g.stroke(); })),
-    dead: draw((g) => both(g, (x) => {
-      g.beginPath(); g.moveTo(x - 17, 44); g.lineTo(x + 17, 80); g.moveTo(x + 17, 44); g.lineTo(x - 17, 80); g.stroke();
-    })),
-  };
-}
-
+// ---------------------------------------------------------------- furniture
 export function neonTexture() {
   const [c, g] = mk(1024, 320);
   g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 320);
@@ -225,11 +404,172 @@ export function neonTexture() {
     g.shadowBlur = 0; g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.globalAlpha = 0.55; fn();
     g.globalAlpha = 1;
   };
-  g.font = 'italic 800 150px Georgia, serif';
+  g.font = `italic 900 150px ${SERIF}`;
   glow('#ff3d81', () => g.strokeText("Ganggang's", 512, 122));
-  g.font = '800 78px "Segoe UI", Arial, sans-serif';
+  g.font = `700 78px ${COND}`;
   glow('#2ff3e0', () => g.strokeText('B  A  R', 512, 248));
   glow('#2ff3e0', () => { g.beginPath(); g.moveTo(120, 248); g.lineTo(330, 248); g.moveTo(694, 248); g.lineTo(904, 248); g.stroke(); });
   g.shadowBlur = 0;
+  return tex(c);
+}
+
+export function neonWord(text, color, w = 512, h = 160, size = 96) {
+  const [c, g] = mk(w, h);
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${size}px ${COND}`;
+  if ('letterSpacing' in g) g.letterSpacing = `${size * 0.12}px`;
+  g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 14; g.lineWidth = 6; g.strokeText(text, w / 2, h / 2);
+  g.shadowBlur = 0; g.strokeStyle = '#fff'; g.globalAlpha = 0.55; g.lineWidth = 2; g.strokeText(text, w / 2, h / 2);
+  return tex(c);
+}
+
+export function dartboardTexture() {
+  const [c, g] = mk(512, 512);
+  g.translate(256, 256);
+  g.fillStyle = '#111'; g.beginPath(); g.arc(0, 0, 254, 0, Math.PI * 2); g.fill();
+  const nums = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  const seg = (Math.PI * 2) / 20;
+  const ring = (r0, r1, colA, colB) => {
+    for (let i = 0; i < 20; i++) {
+      const a0 = -Math.PI / 2 - seg / 2 + i * seg;
+      g.fillStyle = i % 2 ? colB : colA;
+      g.beginPath(); g.arc(0, 0, r1, a0, a0 + seg); g.arc(0, 0, r0, a0 + seg, a0, true); g.fill();
+    }
+  };
+  ring(0, 200, '#141414', '#eadcb8');
+  ring(186, 200, '#b3242e', '#1f7a43');
+  ring(110, 124, '#b3242e', '#1f7a43');
+  g.fillStyle = '#1f7a43'; g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#b3242e'; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#b8b8b8'; g.lineWidth = 1.5;
+  for (let i = 0; i < 20; i++) {
+    const a = -Math.PI / 2 - seg / 2 + i * seg;
+    g.beginPath(); g.moveTo(Math.cos(a) * 22, Math.sin(a) * 22); g.lineTo(Math.cos(a) * 200, Math.sin(a) * 200); g.stroke();
+  }
+  for (const r of [22, 110, 124, 186, 200]) { g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); }
+  g.fillStyle = '#e8e8e8'; g.font = `600 28px ${COND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  nums.forEach((n, i) => { const a = -Math.PI / 2 + i * seg; g.fillText(String(n), Math.cos(a) * 226, Math.sin(a) * 226); });
+  return tex(c);
+}
+
+export function clockTexture() {
+  const [c, g] = mk(256, 256);
+  g.translate(128, 128);
+  g.fillStyle = '#efe6d2'; g.beginPath(); g.arc(0, 0, 124, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2b2120'; g.font = `700 30px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const rom = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+  rom.forEach((r, i) => { const a = -Math.PI / 2 + (i / 12) * Math.PI * 2; g.font = `700 ${r.length > 2 ? 20 : 26}px ${SERIF}`; g.fillText(r, Math.cos(a) * 96, Math.sin(a) * 96); });
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    g.fillRect(Math.cos(a) * 116 - 1, Math.sin(a) * 116 - 1, i % 5 ? 2 : 4, i % 5 ? 2 : 4);
+  }
+  g.font = `italic 700 16px ${SERIF}`; g.fillText("Ganggang's", 0, 40);
+  return tex(c);
+}
+
+export function arcadeScreen() {
+  const [c, g] = mk(256, 320);
+  g.fillStyle = '#05010e'; g.fillRect(0, 0, 256, 320);
+  const colors = ['#ff3d81', '#2ff3e0', '#ffd24a', '#8a5cff'];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 8; x++) {
+    g.fillStyle = colors[(x + y) % 4];
+    g.fillRect(22 + x * 27, 40 + y * 22, 18, 12);
+  }
+  g.fillStyle = '#2ff3e0'; g.fillRect(110, 250, 36, 10); g.fillRect(124, 240, 8, 10);
+  g.fillStyle = '#fff'; g.font = `700 22px ${COND}`; g.textAlign = 'center';
+  g.fillText('INSERT COIN', 128, 205);
+  g.fillStyle = '#ffd24a'; g.font = `700 16px ${COND}`; g.fillText('HI-SCORE  777 000', 128, 24);
+  for (let y = 0; y < 320; y += 3) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, y, 256, 1); }
+  return tex(c);
+}
+
+export function marqueeTexture(text, color) {
+  const [c, g] = mk(512, 128);
+  const bg = g.createLinearGradient(0, 0, 512, 0);
+  bg.addColorStop(0, '#12051f'); bg.addColorStop(0.5, '#2a0b3d'); bg.addColorStop(1, '#12051f');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+  g.font = `italic 900 70px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = color; g.shadowBlur = 20; g.fillStyle = color; g.fillText(text, 256, 68);
+  return tex(c);
+}
+
+export function chalkboardTexture() {
+  const [c, g] = mk(512, 384);
+  g.fillStyle = '#1d2420'; g.fillRect(0, 0, 512, 384);
+  grain(g, 512, 384, 6000, 0.03);
+  g.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let i = 0; i < 30; i++) { g.save(); g.translate(R() * 512, R() * 384); g.rotate(R() * 3); g.fillRect(-60, -6, 120, 12); g.restore(); }
+  const line = (txt, y, size, col = '#f2efe6', font = COND) => {
+    g.save(); g.translate(256, y); g.rotate((R() - 0.5) * 0.04);
+    g.font = `600 ${size}px ${font}`; g.fillStyle = col; g.textAlign = 'center'; g.globalAlpha = 0.88;
+    g.fillText(txt, 0, 0); g.restore();
+  };
+  line('HOUSE RULES', 62, 46, '#ffd9a0');
+  line('Lügner trinken.', 128, 36);
+  line('Kurze  2 €', 184, 36);
+  line('Happy Hour 18 – 20 Uhr', 238, 32);
+  line('Kein Anschreiben!', 292, 32, '#ff9aa8');
+  line('~ Ganggang', 346, 30, '#bde8ff', SERIF);
+  return tex(c);
+}
+
+export function posterTexture(kind) {
+  const [c, g] = mk(256, 360);
+  if (kind === 0) { // live music
+    const bg = g.createLinearGradient(0, 0, 0, 360);
+    bg.addColorStop(0, '#1a0f2e'); bg.addColorStop(1, '#ff3d81');
+    g.fillStyle = bg; g.fillRect(0, 0, 256, 360);
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(128, 150, 70, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1a0f2e'; for (let i = 0; i < 6; i++) g.fillRect(40, 120 + i * 13, 176, 5);
+    g.fillStyle = '#fff'; g.font = `italic 900 40px ${SERIF}`; g.textAlign = 'center'; g.fillText('LIVE', 128, 270);
+    g.font = `600 22px ${COND}`; g.fillText('FREITAG  ·  22 UHR', 128, 305);
+  } else if (kind === 1) { // poker night
+    g.fillStyle = '#0e3b30'; g.fillRect(0, 0, 256, 360);
+    g.strokeStyle = '#e9c46a'; g.lineWidth = 4; g.strokeRect(14, 14, 228, 332);
+    g.fillStyle = '#e9c46a'; g.font = `italic 900 46px ${SERIF}`; g.textAlign = 'center';
+    g.fillText('Liar’s', 128, 90); g.fillText('Night', 128, 140);
+    g.font = `600 22px ${COND}`; g.fillText('JEDEN DONNERSTAG', 128, 300);
+    g.fillStyle = '#f6efe0'; for (let i = 0; i < 3; i++) { g.save(); g.translate(98 + i * 30, 215); g.rotate((i - 1) * 0.3); g.fillRect(-22, -32, 44, 64); g.restore(); }
+  } else { // whisky ad
+    g.fillStyle = '#2a1408'; g.fillRect(0, 0, 256, 360);
+    const b = g.createLinearGradient(0, 80, 0, 300); b.addColorStop(0, '#ffb347'); b.addColorStop(1, '#7a3a08');
+    g.fillStyle = b; g.fillRect(98, 120, 60, 170); g.fillRect(116, 80, 24, 44);
+    g.fillStyle = '#f2e3c4'; g.fillRect(104, 180, 48, 50);
+    g.fillStyle = '#f2e3c4'; g.font = `italic 900 34px ${SERIF}`; g.textAlign = 'center'; g.fillText('Old Gang', 128, 50);
+    g.font = `600 18px ${COND}`; g.fillText('AGED 12 YEARS', 128, 330);
+  }
+  return tex(c);
+}
+
+export function radioDialTexture() {
+  const [c, g] = mk(512, 96);
+  const bg = g.createLinearGradient(0, 0, 0, 96);
+  bg.addColorStop(0, '#ffcf7a'); bg.addColorStop(1, '#e08a2a');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 96);
+  g.fillStyle = '#3a1d05'; g.strokeStyle = '#3a1d05'; g.textAlign = 'center';
+  g.font = `600 20px ${COND}`;
+  for (let i = 0; i <= 40; i++) {
+    const x = 26 + i * 11.5;
+    g.fillRect(x, 58, 1.5, i % 5 ? 10 : 20);
+    if (i % 5 === 0) g.fillText(String(88 + i / 2), x, 46);
+  }
+  g.font = `italic 700 16px ${SERIF}`; g.fillText('UKW · Ganggang FM', 256, 20);
+  return tex(c);
+}
+
+export function exitSignTexture() {
+  const [c, g] = mk(256, 96);
+  g.fillStyle = '#0d3b1e'; g.fillRect(0, 0, 256, 96);
+  g.fillStyle = '#7dffa8'; g.font = `700 56px ${COND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('AUSGANG', 128, 50);
+  return tex(c);
+}
+
+export function frostedTexture() {
+  const [c, g] = mk(128, 256);
+  g.fillStyle = '#b8a07a'; g.fillRect(0, 0, 128, 256);
+  grain(g, 128, 256, 3000, 0.1);
+  g.fillStyle = '#5a3a1a'; g.font = `italic 700 22px ${SERIF}`; g.textAlign = 'center'; g.fillText('Bar', 64, 120);
   return tex(c);
 }

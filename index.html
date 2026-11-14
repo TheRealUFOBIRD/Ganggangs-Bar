@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ganggang's Bar</title>
+  <link rel="preload" href="assets/fonts/playfair-display-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,51 +14,52 @@
   <div id="ui">
     <!-- ============================== main menu -->
     <section id="menu" class="screen">
-      <div class="panel menu-panel">
-        <h1 class="brand">Ganggang's <span>Bar</span></h1>
-        <p class="tagline">Cards, shots and bare-faced lies. 2&ndash;4 players.</p>
+      <header class="brand">
+        <div class="brand-est">Est. 2026 &middot; Hinterzimmer</div>
+        <h1>Ganggang's</h1>
+        <div class="brand-bar"><span>B</span><span>A</span><span>R</span></div>
+        <p class="brand-tag">Cards, shots and bare-faced lies.<br>Two to four players, one spiked glass each.</p>
+      </header>
 
+      <div class="panel menu-panel">
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
         <label class="field">
           <span>Your name</span>
           <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Guest">
         </label>
 
+        <div class="section-title"><span>Open a table</span></div>
         <div class="row">
-          <button id="btn-create" class="btn primary grow">Create lobby</button>
-          <label class="switch" title="Public lobbies show up in everyone's list">
+          <input id="create-pw" class="grow" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Password (optional)" aria-label="Lobby password, optional">
+          <label class="switch" title="Public tables show up in everyone's list">
             <input type="checkbox" id="create-public" checked><i></i><span>Public</span>
           </label>
         </div>
+        <button id="btn-create" class="btn primary wide">Open a table</button>
 
-        <label class="field">
-          <span>Lobby password <em>(optional)</em></span>
-          <input id="create-pw" maxlength="32" autocomplete="off" spellcheck="false" placeholder="No password">
-        </label>
-
-        <div class="divider"><span>or join one</span></div>
-
+        <div class="section-title"><span>Or sit down at one</span></div>
         <div class="row">
-          <input id="code" class="code-input grow" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE">
+          <input id="code" class="code-input grow" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Lobby code">
           <button id="btn-join" class="btn">Join</button>
         </div>
         <div class="row hidden" id="pw-row">
-          <input id="join-pw" class="grow" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Lobby password">
+          <input id="join-pw" class="grow" maxlength="32" autocomplete="off" spellcheck="false" placeholder="This table has a password" aria-label="Lobby password">
           <button id="btn-join-pw" class="btn primary">Enter</button>
         </div>
 
         <div class="list-head">
-          <span>Open lobbies</span>
+          <span>Open tables</span>
           <button id="btn-refresh" class="link">Refresh</button>
         </div>
-        <ul id="lobby-list" class="lobby-list"><li class="empty">Looking for lobbies&hellip;</li></ul>
+        <ul id="lobby-list" class="lobby-list"><li class="empty">Looking for tables&hellip;</li></ul>
 
         <details class="rules">
-          <summary>How to play</summary>
+          <summary>House rules</summary>
           <ol>
-            <li>Each round has a <b>table card</b>: Aces, Kings or Queens. Everyone gets 5 cards.</li>
-            <li>On your turn, lay 1&ndash;3 cards face down. You always <i>claim</i> they are the table card. Jokers count as anything.</li>
-            <li>Instead of playing, you can call the previous player a <b>liar</b>. The cards are flipped.</li>
-            <li>Whoever was wrong drinks one of their 6 shots. One of them is spiked: drink it and you are out.</li>
+            <li>Every round has a <b>table card</b>: Aces, Kings or Queens. It floats over the table when the round starts. Everyone gets 5 cards.</li>
+            <li>On your turn lay 1&ndash;3 cards face down. You always <i>claim</i> they are the table card.</li>
+            <li>Or call the last player a <b>liar</b>. The cards are flipped.</li>
+            <li>Whoever was wrong picks one of their 6 shots and drinks it. One is spiked. Drink it and you are out.</li>
             <li>Last one sitting upright wins.</li>
           </ol>
         </details>
@@ -66,16 +69,22 @@
     <!-- ================================= lobby -->
     <section id="lobby" class="screen hidden">
       <div class="panel lobby-panel">
-        <div class="lobby-top">
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div class="ticket">
           <div>
-            <div class="eyebrow">Lobby code</div>
+            <div class="eyebrow">Table</div>
             <div id="lobby-code" class="big-code">----</div>
+            <div id="lobby-lock" class="eyebrow dim"></div>
           </div>
-          <button id="btn-copy" class="btn small">Copy invite link</button>
+          <button id="btn-copy" class="btn ghost small">Copy invite link</button>
         </div>
+
+        <div class="section-title"><span>Seats</span></div>
         <ul id="slots" class="slots"></ul>
-        <div class="eyebrow">Pick your character</div>
+
+        <div class="section-title"><span>Who do you play?</span></div>
         <div id="chars" class="chars"></div>
+
         <div class="row" id="host-controls">
           <button id="btn-bot" class="btn">Add bot</button>
           <label class="switch"><input type="checkbox" id="lobby-public"><i></i><span>Public</span></label>
@@ -83,45 +92,44 @@
           <button id="btn-start" class="btn primary">Start game</button>
         </div>
         <p id="lobby-hint" class="hint"></p>
-        <button id="btn-leave" class="link danger">Leave lobby</button>
+        <button id="btn-leave" class="link danger">Leave the table</button>
       </div>
     </section>
 
     <!-- ================================== game -->
     <section id="hud" class="hidden">
       <div class="topbar">
-        <div class="pill" id="table-pill">
-          <span class="eyebrow">Table card</span>
-          <b id="table-rank">&ndash;</b>
-        </div>
-        <div class="pill subtle" id="round-pill">Round 1</div>
+        <div class="round-chip"><span class="eyebrow">Round</span><b id="round-no">1</b></div>
         <span class="grow"></span>
-        <button class="icon-btn" id="btn-sound" title="Sound">Sound on</button>
-        <button class="icon-btn" id="btn-quality" title="Graphics quality">Quality: high</button>
-        <button class="icon-btn danger" id="btn-quit" title="Leave the game">Leave</button>
+        <button class="chip-btn" data-toggle="music" title="Radio">Radio <span>On</span></button>
+        <button class="chip-btn" data-toggle="sound" title="Sound effects">Sound <span>On</span></button>
+        <button class="chip-btn" data-toggle="quality" title="Graphics quality">Graphics <span>High</span></button>
+        <button class="chip-btn danger" id="btn-quit" title="Leave the game">Leave</button>
       </div>
 
       <div id="tags"></div>
+      <div id="crosshair" aria-hidden="true"><i></i></div>
       <div id="announce"><div id="announce-main"></div><div id="announce-sub"></div></div>
 
       <div id="picker" class="picker hidden">
         <div class="eyebrow">You lost the call</div>
         <h3>Pick your shot</h3>
-        <p>Click one of your glasses on the table (or press <kbd>1</kbd>&ndash;<kbd>6</kbd>). One is spiked.</p>
+        <p>Aim at one of your glasses and click &middot; or press <kbd>1</kbd>&ndash;<kbd>6</kbd></p>
         <div class="timer"><i id="picker-bar"></i></div>
       </div>
 
+      <div id="lock-hint" class="lock-hint hidden">Click to look around &middot; <kbd>Esc</kbd> frees the mouse &middot; drag also works</div>
+
       <div class="bottom">
-        <div class="me-tag" id="me-tag"></div>
-        <div class="hand-wrap">
-          <div id="hand" class="hand"></div>
-          <div class="actions">
-            <button id="btn-play" class="btn primary" disabled>Play</button>
-            <button id="btn-liar" class="btn liar" disabled>Liar!</button>
-          </div>
+        <div id="me-card"></div>
+        <div class="prompt">
           <div id="status" class="status"></div>
+          <div class="actions">
+            <button id="btn-play" class="btn primary" disabled><kbd>E</kbd><span id="play-label">Select cards</span></button>
+            <button id="btn-liar" class="btn liar" disabled><kbd>Q</kbd>Liar!</button>
+          </div>
           <div class="timer"><i id="timer-bar"></i></div>
-          <div class="keys">Keys: <kbd>1</kbd>&ndash;<kbd>5</kbd> select &middot; <kbd>Enter</kbd> play &middot; <kbd>L</kbd> call liar</div>
+          <div class="keys"><kbd>Click</kbd> a card to select &middot; <kbd>1</kbd>&ndash;<kbd>5</kbd> &middot; <kbd>Right-click</kbd> lays them</div>
         </div>
         <ul id="log" class="log"></ul>
       </div>
@@ -129,23 +137,25 @@
 
     <div id="end" class="overlay hidden">
       <div class="panel end-panel">
-        <div class="eyebrow">Game over</div>
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div class="eyebrow">Last call</div>
         <h2 id="end-title">You win</h2>
         <p id="end-sub"></p>
-        <button id="btn-back" class="btn primary">Back to lobby</button>
+        <button id="btn-back" class="btn primary">Back to the table</button>
       </div>
     </div>
 
     <div id="down" class="overlay hidden">
       <div class="panel end-panel">
         <h2>Connection lost</h2>
-        <p>The link to the bar dropped.</p>
+        <p>The line to the bar went dead.</p>
         <button class="btn primary" onclick="location.reload()">Reconnect</button>
       </div>
     </div>
 
+    <div id="now-playing" class="now-playing"><i></i><span></span></div>
     <div id="toast" class="toast hidden"></div>
-    <div id="loading" class="loading">Opening the bar&hellip;</div>
+    <div id="loading" class="loading">Unlocking the back door&hellip;</div>
   </div>
 
   <script src="dist/game.js"></script>

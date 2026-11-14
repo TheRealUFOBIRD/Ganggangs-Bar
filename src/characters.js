@@ -104,6 +104,11 @@ export class ModelCharacter {
     this.nervousUntil = 0; this.nodUntil = 0;
     this.look = new V3(0, 0.86, 0);
     this.ragdoll = null;
+    // Human players drive the head with angles (radians, relative to facing
+    // the table): yaw > 0 turns to the character's left, pitch > 0 looks up.
+    this.angles = null; // { yaw, pitch } or null to use this.look
+    this.firstPerson = false;
+    this.twist = 0;
 
     // right hand state (character space)
     this.rightMode = 'rest';
@@ -143,14 +148,17 @@ export class ModelCharacter {
         const g = o.geometry;
         g.attributes.position.applyMatrix4(new THREE.Matrix4().makeScale(-s, -s, -s));
         g.attributes.position.needsUpdate = true;
-        // a mirror turns every triangle inside out: flip the winding back
+        // A point mirror turns every triangle inside out: flip the winding back.
+        // The authored normals already point outwards in the final space, so
+        // they are kept as they are (smooth shading, no seams).
         if (g.index) {
           const ix = g.index;
           for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, t); }
           ix.needsUpdate = true;
         }
-        g.computeVertexNormals();
-        o.material.side = THREE.DoubleSide;
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (g.attributes.tangent) g.deleteAttribute('tangent');
+        o.material.side = THREE.FrontSide;
       }
     });
     this.wrap.add(model);
@@ -239,10 +247,35 @@ export class ModelCharacter {
     else if (name === 'happy') this.nodUntil = this.time + 1.2;
   }
 
-  setOut(out) { this.fan.visible = !out; }
+  setOut(out) { this.fan.visible = !out && !this.firstPerson; }
+
+  /** Local player: hide the head (the camera sits there) and the card backs. */
+  setFirstPerson(on) {
+    this.firstPerson = on;
+    this.holdOverride = null;
+    this.fan.visible = !on;
+    const apply = () => { if (this.b) this.b.head.scale.setScalar(on ? 0.001 : 1); };
+    if (this.ready) apply(); else this.loaded.then(apply);
+  }
+
+  setAngles(yaw, pitch) {
+    if (!this.angles) this.angles = { yaw: 0, pitch: 0 };
+    this.angles.yaw = THREE.MathUtils.clamp(yaw, -1.7, 1.7);
+    this.angles.pitch = THREE.MathUtils.clamp(pitch, -1.1, 0.9);
+  }
+
+  /** Where the eyes are (world), for the first-person camera. */
+  getEye(target) {
+    if (!this.ready) return this.group.localToWorld(target.set(0, 1.36, 0.05));
+    wpos(this.b.head, target);
+    const gq = this.group.getWorldQuaternion(new Q());
+    return target.add(new V3(0, 0.085, 0.07).applyQuaternion(gq));
+  }
 
   reset() {
     this.ragdoll = null;
+    this.angles = null;
+    this.twist = 0;
     this.lean = this.leanWant = this.recoil = 0;
     this.rightMode = 'rest';
     this.setOut(false);
@@ -409,8 +442,11 @@ export class ModelCharacter {
       aim(b[k].upleg, b[k].leg, D(s * 0.14 + sway * 0.01, -0.06, 1));
       aim(b[k].leg, b[k].foot, D(0, -1, 0.1 + sway * 0.03 * s));
     }
-    // torso
+    // torso; a human player looking far to the side turns the shoulders too
     aim(b.spine, b.head, D(sway * 0.025, 1, 0.05 + this.lean * 0.3 - recoil + breathe * 0.006));
+    const twistWant = this.angles ? THREE.MathUtils.clamp(this.angles.yaw * 0.4, -0.55, 0.55) : 0;
+    this.twist = lerp(this.twist, twistWant, damp(8, dt));
+    if (Math.abs(this.twist) > 1e-4) spin(b.spine, _q.setFromAxisAngle(D(0, 1, 0), this.twist));
 
     // sit the hips on the stool before solving the arms against fixed targets
     const hips = this.group.worldToLocal(wpos(b.hips));
@@ -421,7 +457,10 @@ export class ModelCharacter {
 
     // left hand holds the fan in front of the chest
     const sL = b.L.s, sR = b.R.s;
-    const hold = new V3(sL * 0.1 + sway * 0.006, 0.985 + breathe * 0.004, 0.33 + this.lean * 0.05);
+    // first person: the left hand goes to wherever the world put your face-up cards
+    const hold = this.holdOverride
+      ? this.holdOverride.clone()
+      : new V3(sL * 0.1 + sway * 0.006, 0.985 + breathe * 0.004, 0.33 + this.lean * 0.05);
     ik(b.L.arm, b.L.fore, b.L.hand, toWorld(hold), D(sL * 0.6, -1, -0.25));
     this.orientHand('L', D(-sL * 0.3, 0.9, 0.3), D(-sL * 0.25, -0.2, -1));
     this.curl('L', 0.55);
@@ -432,6 +471,7 @@ export class ModelCharacter {
     if (mode === 'fan') want.copy(hold).add(new V3(sR * 0.07, 0.07, 0.03));
     else if (mode === 'reach') want.set(sR * 0.04, 0.93, 0.8);
     else if (mode === 'grip' || mode === 'point') want.copy(this.rightCustom);
+    else if (this.firstPerson) want.set(sR * 0.27, 0.8, 0.28); // resting low, out of your face
     else want.set(sR * 0.2 + sway * 0.004, 0.835, 0.4);
     this.rightGoal.lerp(want, damp(mode === 'rest' ? 6 : 11, dt));
     ik(b.R.arm, b.R.fore, b.R.hand, toWorld(this.rightGoal), D(sR * 0.7, -1, -0.3));
@@ -448,17 +488,29 @@ export class ModelCharacter {
     this.curl('R', this.curlR);
 
     // head: follow whoever is acting, glance down at the cards, nod, twitch
-    const local = this.group.worldToLocal(this.look.clone());
-    const headL = this.group.worldToLocal(wpos(b.head));
-    const wantYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -1.0, 1.0);
-    const flat = Math.hypot(local.x - headL.x, local.z - headL.z);
-    const wantPitch = THREE.MathUtils.clamp(Math.atan2(headL.y + 0.1 - local.y, Math.max(flat, 0.05)), -0.3, 0.75);
-    this.yaw = lerp(this.yaw, wantYaw, damp(5, dt));
-    this.pitch = lerp(this.pitch, wantPitch, damp(4, dt));
+    let wantYaw, wantPitch, pitchGain = 0.55;
+    if (this.angles) {
+      // the shoulders already took part of the turn
+      wantYaw = THREE.MathUtils.clamp(this.angles.yaw - this.twist, -1.15, 1.15);
+      wantPitch = THREE.MathUtils.clamp(-this.angles.pitch, -0.6, 0.85);
+      pitchGain = 1;
+    } else {
+      const local = this.group.worldToLocal(this.look.clone());
+      const headL = this.group.worldToLocal(wpos(b.head));
+      wantYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z), -1.0, 1.0);
+      const flat = Math.hypot(local.x - headL.x, local.z - headL.z);
+      wantPitch = THREE.MathUtils.clamp(Math.atan2(headL.y + 0.1 - local.y, Math.max(flat, 0.05)), -0.3, 0.75);
+    }
+    const rate = this.firstPerson ? 30 : this.angles ? 9 : 5;
+    this.yaw = lerp(this.yaw, wantYaw, damp(rate, dt));
+    this.pitch = lerp(this.pitch, wantPitch, damp(rate * 0.8, dt));
     const jitter = t < this.nervousUntil ? Math.sin(t * 34) * 0.035 : 0;
     const nod = t < this.nodUntil ? Math.sin((this.nodUntil - t) * 12) * 0.12 : 0;
+    const idle = this.angles ? 0 : Math.sin(t * 0.8 + this.phase) * 0.02;
     spin(b.head, _q.setFromAxisAngle(D(0, 1, 0), this.yaw + jitter));
-    spin(b.head, _q.setFromAxisAngle(D(1, 0, 0), this.pitch * 0.55 + nod + Math.sin(t * 0.8 + this.phase) * 0.02));
+    // pitch about the head's own sideways axis after the turn
+    const sideAxis = D(1, 0, 0).applyAxisAngle(D(0, 1, 0), this.yaw + this.twist);
+    spin(b.head, _q.setFromAxisAngle(sideAxis, this.pitch * pitchGain + nod + idle));
 
     // the fan sits in the left hand, backs to the table
     const hq = b.L.hand.getWorldQuaternion(new Q());

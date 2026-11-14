@@ -1,10 +1,11 @@
-// Client entry: menus, lobby, HUD, and the event player that turns server
-// messages into animations.
+// Client entry: menus, lobby, first-person controls, HUD, and the event player
+// that turns server messages into animations.
 import { World } from './world.js';
-import { cardCanvases, RANK_INFO } from './textures.js';
+import { makeCardArt, RANK_INFO } from './textures.js';
 import { updateTweens, wait } from './tween.js';
 import { Net } from './net.js';
 import { Sfx } from './audio.js';
+import { Radio } from './radio.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -16,26 +17,23 @@ const el = (tag, cls, text) => {
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 
 export const CHARACTERS = [
-  { name: 'Donald', color: '#ff6a55' },
+  { name: 'Donald', color: '#ff7a5c' },
   { name: 'Jeffrey', color: '#3df5e0' },
   { name: 'Charlie', color: '#ffd24a' },
   { name: 'Elon', color: '#b99bff' },
 ];
+// which chair each seat takes, by player count (chair 0 faces the bar)
 const LAYOUT = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] };
-
-const canvases = cardCanvases();
-const cardUrl = {};
-for (const k of Object.keys(canvases)) cardUrl[k] = canvases[k].toDataURL();
-
-const sfx = new Sfx();
-const world = new World($('scene'), canvases);
-world.sfx = (n) => sfx.play(n);
-window.ggWorld = world; // handy in the browser console
+const MOUSE_SENS = 0.0022;
 
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
+
+const sfx = new Sfx();
+let world = null;   // created once fonts are ready (card art uses them)
+let radio = null;
 
 // ============================================================== state
 let lobby = null;      // latest lobby snapshot from the server
@@ -55,8 +53,11 @@ function screen(name) {
   show('menu', name === 'menu');
   show('lobby', name === 'lobby');
   show('hud', name === 'game');
+  document.body.classList.toggle('in-game', name === 'game');
+  if (name !== 'game' && document.pointerLockElement) document.exitPointerLock();
+  if (!world) return;
   world.setMode(name === 'game' ? 'seat' : 'menu');
-  if (name !== 'game') { world.stopPick(); show('picker', false); $('hud').classList.remove('picking'); world.setupPlayers(null); }
+  if (name !== 'game') { show('picker', false); world.setupPlayers(null); }
 }
 
 // ================================================================ net
@@ -112,6 +113,10 @@ function onMessage(msg) {
       if (msg.wrong) toast('Wrong password.');
       break;
     case 'error': toast(msg.msg); break;
+    case 'look':
+      // live head direction of another player: not part of the animation queue
+      if (G && world) world.setRemoteLook(chairOf(msg.seat), msg.y, msg.p);
+      break;
     default:
       queue.push(msg);
       pump();
@@ -153,13 +158,14 @@ $('btn-refresh').onclick = () => net.send({ t: 'list' });
 function renderLobbyList(list) {
   const ul = $('lobby-list');
   ul.replaceChildren();
-  if (!list.length) { ul.append(el('li', 'empty', 'No open lobbies right now. Create one!')); return; }
+  if (!list.length) { ul.append(el('li', 'empty', 'No open tables right now. Start one!')); return; }
   for (const l of list) {
     const li = el('li');
-    li.append(el('b', null, `${l.host}'s table`), el('span', 'muted', `${l.count}/${l.max}${l.locked ? ' · password' : ''}`));
-    const b = el('button', 'btn small', 'Join');
+    const info = el('div', 'li-info');
+    info.append(el('b', null, `${l.host}'s table`), el('span', 'muted', `${l.count} of ${l.max} seats${l.locked ? ' · password' : ''}`));
+    const b = el('button', 'btn ghost small', l.locked ? 'Unlock' : 'Sit down');
     b.onclick = () => { $('code').value = l.code; $('join-pw').value = ''; join(l.code, ''); };
-    li.append(b);
+    li.append(el('span', 'li-code', l.code), info, b);
     ul.append(li);
   }
 }
@@ -169,18 +175,24 @@ function renderLobby() {
   const l = lobby;
   const host = l.you === l.hostId;
   $('lobby-code').textContent = l.code;
+  $('lobby-lock').textContent = l.locked ? 'Password protected' : l.isPublic ? 'Public table' : 'Private table';
   const slots = $('slots');
   slots.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const p = l.players[i];
     const li = el('li', p ? 'slot' : 'slot open');
+    li.append(el('span', 'slot-no', String(i + 1)));
     if (p) {
       const ch = CHARACTERS[p.char];
-      const dot = el('i', 'dot'); dot.style.background = ch.color;
-      li.append(dot, el('b', null, p.name), el('span', 'muted', `plays ${ch.name}`));
-      if (p.id === l.hostId) li.append(el('span', 'badge', 'Host'));
-      if (p.bot) li.append(el('span', 'badge', 'Bot'));
-      if (p.id === l.you) li.append(el('span', 'badge you', 'You'));
+      li.style.setProperty('--c', ch.color);
+      const who = el('div', 'slot-who');
+      who.append(el('b', null, p.name), el('span', null, `as ${ch.name}`));
+      li.append(who);
+      const badges = el('div', 'badges');
+      if (p.id === l.hostId) badges.append(el('span', 'badge', 'Host'));
+      if (p.bot) badges.append(el('span', 'badge', 'Bot'));
+      if (p.id === l.you) badges.append(el('span', 'badge you', 'You'));
+      li.append(badges);
       if (host && p.id !== l.you) {
         const k = el('button', 'link danger', 'Remove');
         k.onclick = () => net.send({ t: 'kick', id: p.id });
@@ -199,7 +211,7 @@ function renderLobby() {
     const b = el('button', `char${mine ? ' mine' : ''}`);
     b.style.setProperty('--c', c.color);
     b.disabled = !!taken;
-    b.append(el('b', null, c.name), el('span', null, mine ? 'You' : holder ? holder.name : 'Free'));
+    b.append(el('span', 'char-mono', c.name[0]), el('b', null, c.name), el('span', 'char-by', mine ? 'You' : holder ? holder.name : 'Free'));
     b.onclick = () => { sfx.play('select'); net.send({ t: 'pickChar', char: i }); };
     chars.append(b);
   });
@@ -208,7 +220,7 @@ function renderLobby() {
   $('btn-bot').disabled = l.players.length >= 4;
   $('btn-start').disabled = l.players.length < 2;
   $('lobby-hint').textContent = host
-    ? (l.players.length < 2 ? 'Invite friends with the code, or add bots to fill the table.' : `Ready when you are.${l.locked ? ' This lobby is password protected.' : ''}`)
+    ? (l.players.length < 2 ? 'Share the code, or add bots to fill the table.' : 'Ready when you are.')
     : 'Waiting for the host to start the game…';
 }
 
@@ -222,7 +234,7 @@ $('btn-copy').onclick = async () => {
 };
 
 // =============================================================== game
-const viewOf = (seat) => LAYOUT[G.n][(seat - G.me + G.n) % G.n];
+const chairOf = (seat) => LAYOUT[G.n][seat];
 const nameOf = (seat) => (seat === G.me ? 'You' : G.players[seat].name);
 
 function announce(main, sub = '', tone = '') {
@@ -231,13 +243,13 @@ function announce(main, sub = '', tone = '') {
   $('announce-sub').textContent = sub;
   a.className = `show ${tone}`;
   clearTimeout(announce.timer);
-  announce.timer = setTimeout(() => { a.className = tone; }, 2600);
+  announce.timer = setTimeout(() => { a.className = tone; }, 2800);
 }
 
 function log(text) {
   const ul = $('log');
   ul.prepend(el('li', null, text));
-  while (ul.children.length > 6) ul.lastChild.remove();
+  while (ul.children.length > 5) ul.lastChild.remove();
 }
 
 function bubble(seat, text, tone = '') {
@@ -246,20 +258,20 @@ function bubble(seat, text, tone = '') {
   b.textContent = text;
   b.className = `bubble show ${tone}`;
   clearTimeout(tag.timer);
-  tag.timer = setTimeout(() => { b.className = 'bubble'; }, 2400);
+  tag.timer = setTimeout(() => { b.className = 'bubble'; }, 2600);
 }
 
 function buildTags() {
   $('tags').replaceChildren();
-  $('me-tag').replaceChildren();
+  $('me-card').replaceChildren();
   G.tags = G.players.map((p) => {
-    const tag = el('div', 'tag');
+    const tag = el('div', p.seat === G.me ? 'me' : 'tag');
     tag.style.setProperty('--c', CHARACTERS[p.char].color);
-    tag.append(el('div', 'bubble'), el('div', 'tag-name', p.seat === G.me ? `${p.name} (you)` : p.name));
+    tag.append(el('div', 'bubble'), el('div', 'tag-name'));
     const meta = el('div', 'tag-meta');
-    meta.append(el('span', 'cards'), el('span', 'shots'));
+    meta.append(el('span', 'shots'), el('span', 'cards'));
     tag.append(meta);
-    (p.seat === G.me ? $('me-tag') : $('tags')).append(tag);
+    (p.seat === G.me ? $('me-card') : $('tags')).append(tag);
     return tag;
   });
   refreshTags();
@@ -270,7 +282,7 @@ function refreshTags() {
     const tag = G.tags[seat];
     tag.classList.toggle('out', !G.alive[seat]);
     tag.classList.toggle('turn', G.turn === seat);
-    tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} (you)` : p.name) + (G.alive[seat] ? '' : ' · out');
+    tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} · ${CHARACTERS[p.char].name}` : p.name) + (G.alive[seat] ? '' : ' · out');
     tag.querySelector('.cards').textContent = G.alive[seat] ? `${G.counts[seat]} cards` : '';
     const shots = tag.querySelector('.shots');
     shots.replaceChildren();
@@ -278,28 +290,14 @@ function refreshTags() {
   });
 }
 
-function renderHand() {
-  const hand = $('hand');
-  hand.replaceChildren();
-  G.hand.forEach((rank, i) => {
-    const b = el('button', `hcard${G.selected.has(i) ? ' sel' : ''}`);
-    b.style.backgroundImage = `url(${cardUrl[rank]})`;
-    b.style.setProperty('--i', i - (G.hand.length - 1) / 2);
-    b.title = RANK_INFO[rank].name;
-    b.setAttribute('aria-label', `${RANK_INFO[rank].name}, card ${i + 1}`);
-    b.onclick = () => toggleCard(i);
-    hand.append(b);
-  });
-  refreshActions();
-}
-
 function toggleCard(i) {
-  if (!G || i >= G.hand.length) return;
+  if (!G || !G.myTurn || i >= G.hand.length) return;
   if (G.selected.has(i)) G.selected.delete(i);
   else if (G.selected.size < 3) G.selected.add(i);
   else return toast('You can lay 3 cards at most.');
   sfx.play('select');
-  renderHand();
+  world.setSelected(G.selected);
+  refreshActions();
 }
 
 function refreshActions() {
@@ -307,14 +305,17 @@ function refreshActions() {
   const n = G.selected.size;
   const rank = RANK_INFO[G.tableRank];
   $('btn-play').disabled = !mine || n === 0;
-  $('btn-play').textContent = n ? `Play ${n} as ${n === 1 ? rank.name : rank.plural}` : 'Select cards';
+  $('play-label').textContent = n ? `Lay ${n} as ${n === 1 ? rank.name : rank.plural}` : `Select cards`;
   $('btn-liar').disabled = !mine || !G.canCall;
   $('hud').classList.toggle('my-turn', mine);
+  world.selectable = mine;
   let status = '';
-  if (!G.alive[G.me]) status = 'You are out. Watching the rest of the game.';
-  else if (mine) status = G.canCall ? 'Your turn: lay 1–3 cards, or call the last player a liar.' : 'Your turn: lay 1–3 cards.';
-  else if (G.turn != null && G.turn >= 0) status = `Waiting for ${nameOf(G.turn)}…`;
+  if (!G.alive[G.me]) status = 'You are out. Look around and enjoy the show.';
+  else if (mine) status = `Your turn · the table wants ${rank.plural}`;
+  else if (G.turn != null && G.turn >= 0) status = `${nameOf(G.turn)} ${G.turn === G.me ? 'are' : 'is'} thinking…`;
+  else if (G.tableRank) status = `${rank.name}'s table`;
   $('status').textContent = status;
+  $('status').style.setProperty('--c', rank ? rank.css : '#fff');
 }
 
 function startTimer(ms) {
@@ -330,65 +331,153 @@ function startTimer(ms) {
 function endMyTurn() {
   G.myTurn = false;
   G.selected.clear();
+  world.setSelected(G.selected);
   startTimer(0);
   refreshActions();
 }
 
-$('btn-play').onclick = () => {
+function playSelected() {
   if (!G || !G.myTurn || !G.selected.size) return;
+  sfx.play('click');
   net.send({ t: 'play', cards: [...G.selected] });
   endMyTurn();
-  renderHand();
-};
-$('btn-liar').onclick = () => {
+}
+function callLiar() {
   if (!G || !G.myTurn || !G.canCall) return;
   net.send({ t: 'call' });
   endMyTurn();
-};
+}
 function pickGlass(i) {
   if (!G || !G.picking || G.gone[G.me].has(i)) return;
   G.picking = false;
   sfx.play('click');
   net.send({ t: 'glass', glass: i });
   show('picker', false);
-  $('hud').classList.remove('picking');
   world.stopPick();
 }
+
+$('btn-play').onclick = playSelected;
+$('btn-liar').onclick = callLiar;
 $('btn-quit').onclick = () => net.send({ t: 'leave' });
 $('btn-back').onclick = () => { show('end', false); G = null; if (lobby) { renderLobby(); screen('lobby'); } else screen('menu'); };
 
-$('btn-sound').onclick = () => { sfx.on = !sfx.on; $('btn-sound').textContent = `Sound ${sfx.on ? 'on' : 'off'}`; sfx.play('click'); };
-let quality = store.get('gg-quality', 'high');
-const applyQuality = () => { world.setQuality(quality); $('btn-quality').textContent = `Quality: ${quality}`; };
-$('btn-quality').onclick = () => { quality = quality === 'high' ? 'low' : 'high'; store.set('gg-quality', quality); applyQuality(); };
+// ---------------------------------------------------------- settings
+const toggles = {
+  sound: store.get('gg-sound', '1') === '1',
+  music: store.get('gg-music', '1') === '1',
+  quality: store.get('gg-quality', 'high'),
+};
+function applySettings() {
+  sfx.on = toggles.sound;
+  if (radio) radio.setOn(toggles.music);
+  if (world) world.setQuality(toggles.quality);
+  for (const b of document.querySelectorAll('[data-toggle]')) {
+    const k = b.dataset.toggle;
+    const on = k === 'quality' ? toggles.quality === 'high' : toggles[k];
+    b.classList.toggle('off', !on);
+    b.querySelector('span').textContent = k === 'quality' ? (on ? 'High' : 'Low') : on ? 'On' : 'Off';
+  }
+}
+for (const b of document.querySelectorAll('[data-toggle]')) {
+  b.onclick = () => {
+    const k = b.dataset.toggle;
+    if (k === 'quality') { toggles.quality = toggles.quality === 'high' ? 'low' : 'high'; store.set('gg-quality', toggles.quality); }
+    else { toggles[k] = !toggles[k]; store.set(`gg-${k}`, toggles[k] ? '1' : '0'); }
+    applySettings();
+    sfx.play('click');
+  };
+}
+
+// ----------------------------------------------------- first person
+const canvas = $('scene');
+let drag = null;
+const locked = () => document.pointerLockElement === canvas;
+const inGame = () => G && world && world.mode === 'seat';
+
+function aimToNdc(x, y) { world.aim.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); }
+
+/** Click on whatever the crosshair (or cursor) is on. Returns true if it did something. */
+function interact() {
+  const h = world.hover;
+  if (!h) return false;
+  if (h.type === 'card') { toggleCard(h.index); return true; }
+  if (h.type === 'glass') { pickGlass(h.index); return true; }
+  return false;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!inGame() || e.button !== 0) return;
+  if (locked()) { interact(); return; }
+  drag = { x: e.clientX, y: e.clientY, moved: false };
+});
+addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const wasDrag = drag.moved;
+  drag = null;
+  if (wasDrag || !inGame()) return;
+  aimToNdc(e.clientX, e.clientY);
+  world.hover = world.pickAt(world.aim);
+  if (!interact()) canvas.requestPointerLock?.()?.catch?.(() => {});
+});
+addEventListener('pointermove', (e) => {
+  if (!inGame()) return;
+  if (locked()) {
+    world.addLook(-e.movementX * MOUSE_SENS, -e.movementY * MOUSE_SENS);
+    return;
+  }
+  aimToNdc(e.clientX, e.clientY);
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (drag.moved || Math.hypot(dx, dy) > 4) {
+      drag.moved = true;
+      world.addLook(-dx * MOUSE_SENS * 1.4, -dy * MOUSE_SENS * 1.4);
+      drag.x = e.clientX; drag.y = e.clientY;
+    }
+  }
+});
+canvas.addEventListener('contextmenu', (e) => { if (inGame()) { e.preventDefault(); playSelected(); } });
+document.addEventListener('pointerlockchange', () => {
+  document.body.classList.toggle('locked', locked());
+  if (locked()) world.aim.set(0, 0);
+});
 
 addEventListener('keydown', (e) => {
   if (!G || e.target.tagName === 'INPUT') return;
-  if (G.picking) { if (e.key >= '1' && e.key <= '6') pickGlass(Number(e.key) - 1); return; }
-  if (e.key >= '1' && e.key <= '5') toggleCard(Number(e.key) - 1);
-  else if (e.key === 'Enter') $('btn-play').click();
-  else if (e.key.toLowerCase() === 'l') $('btn-liar').click();
+  const k = e.key.toLowerCase();
+  if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
+  if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
+  else if (k === 'e' || k === 'enter') playSelected();
+  else if (k === 'q' || k === 'l') callLiar();
 });
+
+// send where we look, so our character turns its head for everyone else
+let lastLook = { y: 9, p: 9 }, lastLookAt = 0;
+function sendLook(now) {
+  if (!G || !G.alive[G.me] || now - lastLookAt < 100) return;
+  const { yaw, pitch } = world.view;
+  if (Math.abs(yaw - lastLook.y) < 0.02 && Math.abs(pitch - lastLook.p) < 0.02) return;
+  lastLook = { y: yaw, p: pitch }; lastLookAt = now;
+  net.send({ t: 'look', y: +yaw.toFixed(3), p: +pitch.toFixed(3) });
+}
 
 // ------------------------------------------------------ server events
 const handlers = {
   async gameStart(ev) {
     G = {
       me: ev.you, players: ev.players, n: ev.players.length,
-      hand: [], selected: new Set(), tableRank: 'A', myTurn: false, canCall: false, turn: -1,
+      hand: [], selected: new Set(), tableRank: null, myTurn: false, canCall: false, turn: -1,
       alive: ev.players.map(() => true), drinks: ev.players.map(() => 0), counts: ev.players.map(() => 0), tags: [],
       gone: ev.players.map(() => new Set()), picking: false,
     };
     show('picker', false);
-    $('hud').classList.remove('picking');
-    world.stopPick();
     $('log').replaceChildren();
     show('end', false);
     screen('game');
-    world.setupPlayers(ev.players.map((p) => ({ view: viewOf(p.seat), style: p.char })));
+    world.setupPlayers(ev.players.map((p) => ({ chair: chairOf(p.seat), style: p.char })), chairOf(G.me));
     buildTags();
-    renderHand();
+    refreshActions();
     announce('Take a seat', 'Six shots each. One of yours is spiked.');
+    show('lock-hint', !locked());
   },
 
   async round(ev) {
@@ -397,30 +486,30 @@ const handlers = {
     G.turn = -1; G.myTurn = false;
     G.hand = []; G.selected.clear();
     G.counts = ev.counts.map(() => 0);
-    renderHand();
+    world.setMyHand([]);
     refreshTags();
+    refreshActions();
     world.setTurn(-1);
     await world.clearTable();
-    G.players.forEach((p) => world.setHandCount(viewOf(p.seat), 0));
+    G.players.forEach((p) => world.setHandCount(chairOf(p.seat), 0));
     const rank = RANK_INFO[ev.tableRank];
-    $('table-rank').textContent = rank.plural;
-    $('table-pill').style.setProperty('--c', rank.color);
-    $('round-pill').textContent = `Round ${ev.n}`;
-    announce(`Round ${ev.n}`, `Table card: ${rank.plural}`);
-    log(`Round ${ev.n}: table card is ${rank.plural}.`);
-    const perView = [0, 0, 0, 0];
-    ev.counts.forEach((c, seat) => { perView[viewOf(seat)] = c; });
-    await world.deal(perView);
+    $('round-no').textContent = String(ev.n);
+    log(`Round ${ev.n}: ${rank.name}'s table.`);
+    world.showTableCard(ev.tableRank); // hovers over the table for ~5 s
+    const perChair = [0, 0, 0, 0];
+    ev.counts.forEach((c, seat) => { perChair[chairOf(seat)] = c; });
+    await world.deal(perChair);
     G.counts = ev.counts;
     G.hand = ev.hand || [];
-    renderHand();
+    world.setMyHand(G.hand);
     refreshTags();
+    refreshActions();
   },
 
   async turn(ev) {
     G.turn = ev.seat;
     G.canCall = ev.canCall;
-    world.setTurn(viewOf(ev.seat));
+    world.setTurn(chairOf(ev.seat));
     refreshTags();
     if (ev.mustCall) {
       announce(`${nameOf(ev.seat)} ${ev.seat === G.me ? 'are' : 'is'} the last one holding cards`, 'Forced to call liar', 'warn');
@@ -435,31 +524,33 @@ const handlers = {
 
   async played(ev) {
     const rank = RANK_INFO[G.tableRank];
-    const v = viewOf(ev.seat);
-    if (ev.seat === G.me) { G.hand = ev.hand; endMyTurn(); renderHand(); }
+    const c = chairOf(ev.seat);
+    if (ev.seat === G.me) { G.hand = ev.hand; endMyTurn(); }
     G.counts = ev.counts;
-    world.setHandCount(v, ev.counts[ev.seat]);
+    world.setHandCount(c, ev.counts[ev.seat]);
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
     bubble(ev.seat, claim);
     log(`${nameOf(ev.seat)} laid ${claim}.`);
-    if (ev.tell) world.setExpr(v, 'nervous', 1.6);
-    await world.playCards(v, ev.count);
+    if (ev.tell) world.setExpr(c, 'nervous', 1.6);
+    await world.playCards(c, ev.count);
+    if (ev.seat === G.me) world.setMyHand(G.hand);
   },
 
   async called(ev) {
     if (ev.caller === G.me) endMyTurn();
     G.turn = -1;
     refreshTags();
+    refreshActions();
     world.setTurn(-1);
-    world.pointAt(viewOf(ev.caller), viewOf(ev.target));
-    world.setExpr(viewOf(ev.target), 'shock', 3);
+    world.pointAt(chairOf(ev.caller), chairOf(ev.target));
+    world.setExpr(chairOf(ev.target), 'shock', 3);
     bubble(ev.caller, 'LIAR!', 'liar');
     sfx.play('liar');
     world.flash(0xff5a5a, 0.9);
     await wait(0.9);
     await world.reveal(ev.cards, ev.truth);
-    const shown = ev.cards.map((c) => RANK_INFO[c].name).join(', ');
+    const shown = ev.cards.map((x) => RANK_INFO[x].name).join(', ');
     const who = nameOf(ev.loser);
     announce(ev.truth ? 'It was the truth' : 'Caught lying', `${shown} · ${who} ${ev.loser === G.me ? 'drink' : 'drinks'}`, ev.truth ? 'good' : 'bad');
     log(`${nameOf(ev.caller)} called ${nameOf(ev.target)}: ${ev.truth ? 'truth' : 'lie'} (${shown}).`);
@@ -468,15 +559,15 @@ const handlers = {
   },
 
   async choose(ev) {
-    world.setTurn(viewOf(ev.seat));
+    world.setTurn(chairOf(ev.seat));
     if (ev.seat !== G.me || !ev.ms) {
       announce(`${nameOf(ev.seat)} ${ev.seat === G.me ? 'pick' : 'picks'} a shot`, 'One of them is spiked…', 'warn');
       return;
     }
     G.picking = true;
     show('picker');
-    $('hud').classList.add('picking');
-    world.startPick(ev.remaining, pickGlass);
+    world.view.pitch = Math.min(world.view.pitch, -0.55); // glance down at your shots
+    world.startPick(ev.remaining);
     sfx.play('turn');
     const bar = $('picker-bar');
     bar.style.transition = 'none'; bar.style.width = '100%';
@@ -485,22 +576,22 @@ const handlers = {
   },
 
   async drink(ev) {
-    const v = viewOf(ev.seat);
+    const c = chairOf(ev.seat);
     const who = nameOf(ev.seat);
     G.picking = false;
     show('picker', false);
-    $('hud').classList.remove('picking');
     world.stopPick();
     G.gone[ev.seat].add(ev.glass);
     world.setTurn(-1);
-    await world.drink(v, ev.glass, ev.out);
+    await world.drink(c, ev.glass, ev.out);
     G.drinks[ev.seat]++;
     if (ev.out) {
       G.alive[ev.seat] = false;
       G.counts[ev.seat] = 0;
+      world.clearLook(c);
       announce(`${who} ${ev.seat === G.me ? 'are' : 'is'} out`, 'That one was spiked.', 'bad');
       log(`${who} drank the spiked shot.`);
-      if (ev.seat === G.me) { G.hand = []; renderHand(); }
+      if (ev.seat === G.me) { G.hand = []; world.setMyHand([]); }
     } else {
       announce(`${who} ${ev.seat === G.me ? 'survive' : 'survives'}`, `${6 - G.drinks[ev.seat]} shots left`, 'good');
       log(`${who} drank and stayed upright.`);
@@ -512,6 +603,7 @@ const handlers = {
   async seatBot(ev) {
     toast(`${ev.name.replace(' (bot)', '')} left. A bot took over.`);
     G.players[ev.seat].name = ev.name;
+    world.clearLook(chairOf(ev.seat));
     refreshTags();
   },
 
@@ -522,6 +614,7 @@ const handlers = {
     $('end-title').textContent = won ? 'You win' : `${ev.name} wins`;
     $('end-sub').textContent = won ? 'Last one upright. The bar is yours.' : 'Better luck at the next table.';
     await wait(1.2);
+    if (document.pointerLockElement) document.exitPointerLock();
     show('end');
   },
 };
@@ -534,43 +627,77 @@ function frame(now) {
   // catch up if the tab was in the background and events piled up
   updateTweens(dt * (queue.length > 2 ? 5 : 1));
   world.update(dt);
+  if (radio) radio.update();
   if (G) {
+    sendLook(now);
     G.players.forEach((p, seat) => {
       if (seat === G.me) return;
-      const pos = world.tagPos(viewOf(seat));
+      const pos = world.tagPos(chairOf(seat));
       const tag = G.tags[seat];
       if (!pos) { tag.style.opacity = 0; return; }
       tag.style.opacity = '';
       const half = tag.offsetWidth / 2 + 10;
       const x = Math.min(Math.max(pos.x, half), innerWidth - half);
-      tag.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${Math.max(pos.y, 112).toFixed(1)}px)`;
+      tag.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${Math.max(pos.y, 84).toFixed(1)}px)`;
     });
+    const h = world.hover;
+    const hot = h && ((h.type === 'card' && G.myTurn) || h.type === 'glass');
+    $('crosshair').classList.toggle('hot', !!hot);
+    show('lock-hint', !locked() && G.alive[G.me]);
   }
   requestAnimationFrame(frame);
 }
 
 // ============================================================== start
-applyQuality();
-screen('menu');
+async function boot() {
+  // the card art and signs are painted with the web fonts: wait for them
+  const fonts = ['900 italic 64px "Playfair Display"', '900 64px "Playfair Display"', '700 32px "Barlow Condensed"', '600 32px "Barlow Condensed"'];
+  await Promise.race([
+    Promise.all(fonts.map((f) => document.fonts.load(f))).catch(() => {}),
+    new Promise((r) => setTimeout(r, 3000)),
+  ]);
+  world = new World(canvas, makeCardArt());
+  world.sfx = (n) => sfx.play(n);
+  window.ggWorld = world; // handy in the browser console
+  radio = new Radio(world);
+  radio.onTrack = (title) => {
+    const np = $('now-playing');
+    np.querySelector('span').textContent = title;
+    np.classList.add('show');
+    clearTimeout(np.timer);
+    np.timer = setTimeout(() => np.classList.remove('show'), 6000);
+  };
+  // browsers allow audio only after a gesture: switch the radio on at the first one
+  const wake = () => {
+    const ctx = sfx.ensure();
+    radio.start(ctx).then(() => radio.setOn(toggles.music));
+  };
+  addEventListener('pointerdown', wake, { once: true });
+  addEventListener('keydown', wake, { once: true });
+  applySettings();
+  screen(G ? 'game' : lobby ? 'lobby' : 'menu');
 
-// Developer aid: ?inspect=<0-3> shows a close-up of one character with the UI
-// hidden; add &fall=1 to knock that character off the stool after 2 seconds.
-const params = new URLSearchParams(location.search);
-if (params.has('inspect')) {
-  const i = Number(params.get('inspect')) || 0;
-  $('ui').style.display = 'none';
-  const wide = params.has('fall') || params.has('wide');
-  setTimeout(() => {
-    const h = world.headPos(i);
-    const out = h.clone().setY(0).normalize();
-    const side = { x: -out.z, z: out.x };
-    world.debugCam = wide
-      ? { pos: [h.x + out.x * 1.0 + side.x * 1.9, 1.35, h.z + out.z * 1.0 + side.z * 1.9], look: [h.x + out.x * 0.2, 0.6, h.z + out.z * 0.2] }
-      : { pos: [h.x * 0.45 + side.x * 0.25, h.y + 0.03, h.z * 0.45 + side.z * 0.25], look: [h.x, h.y - 0.1, h.z] };
-  }, 1500);
-  if (params.has('fall')) setTimeout(() => world.drink(i, 2, true), 3000);
+  // Developer aid: ?inspect=<chair> shows a close-up of one character with the
+  // UI hidden; add &fall=1 to knock that character off the stool.
+  const params = new URLSearchParams(location.search);
+  if (params.has('inspect')) {
+    const i = Number(params.get('inspect')) || 0;
+    $('ui').style.display = 'none';
+    const wide = params.has('fall') || params.has('wide');
+    setTimeout(() => {
+      const h = world.headPos(i);
+      const out = h.clone().setY(0).normalize();
+      const side = { x: -out.z, z: out.x };
+      world.debugCam = wide
+        ? { pos: [h.x + out.x * 1.0 + side.x * 1.9, 1.35, h.z + out.z * 1.0 + side.z * 1.9], look: [h.x + out.x * 0.2, 0.6, h.z + out.z * 0.2] }
+        : { pos: [h.x * 0.45 + side.x * 0.25, h.y + 0.03, h.z * 0.45 + side.z * 0.25], look: [h.x, h.y - 0.1, h.z] };
+    }, 1500);
+    if (params.has('fall')) setTimeout(() => world.drink(i, 2, true), 3000);
+  }
+  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+boot();
 net.connect().then(() => {
   show('loading', false);
   net.send({ t: 'list' });

@@ -56,6 +56,7 @@ export class Sfx {
       case 'out': this.tone(196, 1.1, { type: 'sawtooth', gain: 0.18, to: 40 }); this.noise(0.6, { gain: 0.25, freq: 300 }); break;
       case 'thud': this.tone(90, 0.3, { gain: 0.5, to: 35 }); this.noise(0.12, { gain: 0.3, freq: 250 }); break;
       case 'safe': this.tone(523, 0.16, { type: 'triangle', gain: 0.14 }); this.tone(784, 0.3, { type: 'triangle', gain: 0.14, delay: 0.13 }); break;
+      case 'reveal': [392, 523, 659].forEach((f, i) => this.tone(f, 0.9, { type: 'triangle', gain: 0.07, delay: i * 0.09 })); this.noise(0.5, { gain: 0.06, freq: 6000, q: 0.5 }); break;
       case 'win': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', gain: 0.16, delay: i * 0.13 })); break;
       case 'lose': [392, 330, 262].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', gain: 0.16, delay: i * 0.18 })); break;
     }

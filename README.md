@@ -1,53 +1,76 @@
 # Ganggang's Bar
 
-Online multiplayer 3D bluffing card game for 2–4 players (bots can fill empty seats).
+Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio.
 
 ## Rules
 
-- Each round has a **table card** (Aces, Kings or Queens). Everyone gets 5 cards from a 20-card deck (6 A, 6 K, 6 Q, 2 Jokers). Jokers count as anything.
-- On your turn, lay 1–3 cards face down. You always claim they are the table card.
+- 24-card deck: 8 Aces, 8 Kings, 8 Queens (no Jokers).
+- Each round has a **table card** (Aces, Kings or Queens). It floats over the table for a few seconds when the round starts. Everyone gets 5 cards.
+- On your turn lay 1–3 cards face down. You always claim they are the table card.
 - Instead of playing, you may call the previous player a **liar**. The cards are flipped.
-- Whoever was wrong picks one of their 6 shots and drinks it. One of the six is spiked: drink it and you are out.
-- The last player still in the game wins.
+- Whoever was wrong picks one of their 6 shots on the table and drinks it. One of the six is spiked: drink it and you fall off your stool. You're out.
+- The last player still sitting wins.
+
+## Controls
+
+| Action | Input |
+| --- | --- |
+| Look around | Click the table to lock the mouse, then move it (or drag with the mouse) |
+| Select a card | Aim the crosshair at it and click, or `1`–`5` |
+| Lay the selected cards | `E` or right-click |
+| Call liar | `Q` |
+| Pick a shot | Aim at one of your glasses and click, or `1`–`6` |
+| Free the mouse | `Esc` |
+
+Every player sits on their own chair; where you look is sent to the others, so your character turns its head with you.
+
+## Lobbies
+
+Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character (Donald, Jeffrey, Charlie, Elon); the host can add or remove bots and starts the game.
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev
+npm start
 ```
 
 Then open http://localhost:3000. Open it in several tabs to try multiplayer on one machine.
 
-`npm run build` bundles `src/` into `dist/game.js`. `npm start` only starts the server (the built `dist/game.js` is committed, so a host does not need to build).
+The server bundles `src/` into `dist/game.js` with esbuild every time it starts, so edits to `src/` go live on the next start. `dist/game.js` is also committed, so it still runs if esbuild is missing. `npm run build` only builds.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `server/server.js` | Web server, lobbies (public / password), WebSocket + long-poll fallback |
-| `server/game.js` | The rules. The server is authoritative; clients only ever receive their own hand |
-| `src/world.js` | 3D bar, lighting, shaders, card and glass animations |
-| `src/characters.js` | Loads the rigged GLB characters and poses them |
+| `server/server.js` | Web server, lobbies (public / password), WebSocket with reconnect + long-poll fallback, music list, static files |
+| `server/game.js` | The rules and the bots. The server is authoritative; clients only ever receive their own hand |
+| `server/build.js` | esbuild step run at start-up |
+| `src/main.js` | Menus, lobby, first-person controls, HUD, and the player for server events |
+| `src/world.js` | 3D bar, furniture, lighting, shaders, first-person camera, card and glass animations |
+| `src/characters.js` | Loads the rigged GLB characters; IK posing, head look, ragdoll |
+| `src/textures.js` | All textures (cards, signs, posters…) painted on canvases at start-up |
 | `src/post.js` | Post-processing: ambient occlusion (GTAO), bloom, lens pass |
-| `src/main.js` | Menus, lobby, HUD, and the player for server events |
+| `src/radio.js` | The bar radio: plays `assets/music` in random order, quietly, from the radio's position |
 | `assets/models/` | Character models (GLB) |
+| `assets/music/` | Radio songs (64 kbps mono MP3) + `playlist.json` with display titles |
+| `assets/fonts/` | Playfair Display + Barlow (SIL Open Font License) |
 
 ## Hosting on Google AI Studio
 
 AI Studio's Build mode runs a Node.js server next to the page and deploys it to Cloud Run.
 
-1. Push this folder to a GitHub repository (without `node_modules`).
-2. In AI Studio open **Build**, and in the prompt box use **Add files (+) → Import from GitHub**.
-3. Tell the agent: *"This is a finished Node.js app. Do not rewrite it. Install dependencies and start it with `npm start`; the server listens on the `PORT` environment variable."*
-4. Test in the preview, opening it in two tabs to check multiplayer.
-5. Publish/deploy. You get a Cloud Run URL to share.
+1. In AI Studio open **Build**, and in the prompt box use **Add files (+) → Import from GitHub** with this repository.
+2. Tell the agent: *"This is a finished Node.js app. Do not rewrite it. Install dependencies and start it with `npm start`; the server listens on the `PORT` environment variable."*
+3. Test in the preview, opening it in two tabs to check multiplayer.
+4. Publish/deploy. You get a Cloud Run URL to share.
 
 Notes:
 
 - Lobbies live in the server's memory. On Cloud Run set **maximum instances to 1**, otherwise players can land on different instances and not find each other's lobbies. A restart ends running games.
-- The server listens on `PORT` (default 3000) and needs nothing else: no database, no API keys.
+- No database and no API keys are needed.
 - If WebSockets are blocked by a proxy, the client falls back to HTTP long-polling automatically.
+- Mouse lock may be blocked inside AI Studio's preview iframe; dragging to look still works there.
 
 ## Assets
 

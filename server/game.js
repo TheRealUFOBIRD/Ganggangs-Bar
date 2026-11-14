@@ -2,6 +2,7 @@
 // Clients only ever learn their own hand; everything else arrives as events.
 
 const RANKS = ['A', 'K', 'Q'];
+const PER_RANK = 8; // 24-card deck, no Jokers
 const HAND_SIZE = 5;
 const GLASSES = 6;
 const TURN_MS = 30000;
@@ -132,7 +133,15 @@ export class Game {
   }
 
   // -------------------------------------------------------------------- bots
-  isValid(c) { return c === this.tableRank || c === 'J'; }
+  isValid(c) { return c === this.tableRank; }
+
+  /** Relay where a human is looking, so their character turns its head. */
+  relayLook(member, yaw, pitch) {
+    const p = this.players.find((x) => x.member === member);
+    if (!p || !p.alive || !Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
+    const msg = { t: 'look', seat: p.seat, y: Math.round(yaw * 100) / 100, p: Math.round(pitch * 100) / 100 };
+    for (const o of this.players) if (o !== p) this.send(o, msg);
+  }
 
   botDecide(p) {
     const valid = [], junk = [];
@@ -141,8 +150,8 @@ export class Game {
     if (last) {
       const n = last.cards.length;
       const target = this.players[last.seat];
-      // 6 of the table rank + 2 jokers exist; whatever I hold, they can't have.
-      const possible = 8 - valid.length;
+      // PER_RANK of the table rank exist; whatever I hold, they can't have.
+      const possible = PER_RANK - valid.length;
       let prob = [0, 0.1, 0.24, 0.46][n] + valid.length * 0.06 + p.doubt;
       if (target.claims > possible) prob = 1;
       else if (target.claims >= 4) prob += 0.2;
@@ -187,8 +196,7 @@ export class Game {
   async round(starter) {
     this.roundNo++;
     const deck = [];
-    for (const r of RANKS) for (let i = 0; i < 6; i++) deck.push(r);
-    deck.push('J', 'J');
+    for (const r of RANKS) for (let i = 0; i < PER_RANK; i++) deck.push(r);
     shuffle(deck);
     for (const p of this.players) {
       p.hand = p.alive ? deck.splice(0, HAND_SIZE) : [];

@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game } from './game.js';
+import { buildClient } from './build.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
@@ -268,6 +269,14 @@ function handle(s, msg) {
       l.game.run().catch((e) => console.error('game crashed', e));
       break;
     }
+    case 'look': {
+      // head direction; up to ~12 per second per player
+      const now = Date.now();
+      if (!l || !l.game || !s.member || now - (s.lastLook || 0) < 80) return;
+      s.lastLook = now;
+      l.game.relayLook(s.member, Number(msg.y), Number(msg.p));
+      break;
+    }
     case 'play':
     case 'call':
     case 'glass':
@@ -281,6 +290,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json', '.glb': 'model/gltf-binary',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.woff2': 'font/woff2', '.jpg': 'image/jpeg',
 };
 
 function json(res, code, body) {
@@ -297,17 +307,45 @@ function readBody(req) {
   });
 }
 
-function serveStatic(urlPath, res) {
-  let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+function serveStatic(req, urlPath, res) {
+  let rel;
+  try { rel = decodeURIComponent(urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')); } catch { rel = ''; }
   const allowed = rel === 'index.html' || rel === 'style.css' || rel.startsWith('dist/') || rel.startsWith('assets/');
   const file = path.resolve(ROOT, rel);
   if (!allowed || !file.startsWith(ROOT + path.sep)) { res.writeHead(404); return res.end('Not found'); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    const cache = rel.startsWith('assets/') ? 'public, max-age=86400' : 'no-cache';
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': cache });
-    res.end(data);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    const headers = {
+      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': rel.startsWith('assets/') ? 'public, max-age=86400' : 'no-cache',
+      'Accept-Ranges': 'bytes',
+    };
+    // byte ranges, so audio can stream and seek
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      const start = m[1] ? Number(m[1]) : Math.max(st.size - Number(m[2]), 0);
+      const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (start > end || start >= st.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
+        return res.end();
+      }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
   });
+}
+
+/** Songs for the bar radio: every .mp3 in assets/music (titles from playlist.json when present). */
+function musicList() {
+  const dir = path.join(ROOT, 'assets', 'music');
+  const titles = {};
+  try { for (const e of JSON.parse(fs.readFileSync(path.join(dir, 'playlist.json'), 'utf8'))) titles[e.file] = e.title; } catch { /* optional */ }
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => /\.(mp3|ogg|m4a)$/i.test(f)); } catch { /* no music */ }
+  return files.map((f) => ({ url: `assets/music/${encodeURIComponent(f)}`, title: titles[f] || f.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') }));
 }
 
 const server = http.createServer(async (req, res) => {
@@ -363,7 +401,8 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
   if (p.endsWith('/healthz')) return json(res, 200, { ok: true, lobbies: lobbies.size });
-  serveStatic(p, res);
+  if (p.endsWith('/api/music')) return json(res, 200, musicList());
+  serveStatic(req, p, res);
 });
 
 // Drop stale sessions that stopped polling or exceeded WS reconnect grace.
@@ -427,4 +466,8 @@ setInterval(() => {
   }
 }, 25000).unref();
 
-server.listen(PORT, '0.0.0.0', () => console.log(`Ganggang's Bar running on http://localhost:${PORT}`));
+// Rebuild the client from src/ first (keeps dist/ in sync with any edits),
+// then start listening. A failed build falls back to the committed bundle.
+buildClient(ROOT)
+  .catch((e) => console.error('[build] failed, serving the committed dist/game.js:', e.message))
+  .finally(() => server.listen(PORT, '0.0.0.0', () => console.log(`Ganggang's Bar running on http://localhost:${PORT}`)));
