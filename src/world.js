@@ -122,9 +122,15 @@ export class World {
       ...extra,
     });
     this.backMat = surfaceMat(art.back);
+    // Face-up cards (revealed, and lying on the pile) sit right under the table
+    // lamp: matte paper with a darker base colour, so they read instead of glare.
     this.faceMats = {};
     for (const k of ['A', 'K', 'Q']) {
-      this.faceMats[k] = surfaceMat(art[k], { emissive: 0xffffff, emissiveMap: T.tex(art[k].color), emissiveIntensity: 0.08 });
+      const t = T.tex(art[k].color);
+      this.faceMats[k] = std({
+        map: t, color: new THREE.Color(0.36, 0.36, 0.36), roughness: 0.95, metalness: 0,
+        emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.05, envMapIntensity: 0.25,
+      });
     }
     // Your own hand gets a matte, evenly lit version: it floats right under
     // the table lamp, and the glossy foil would reflect it straight at you.
@@ -754,12 +760,17 @@ export class World {
     halo.userData.noAO = true;
     g.add(halo);
     this.tableCardHalo = halo;
-    // tone-mapped and slightly below white so the bloom pass does not make it glow
-    this.tableLabel = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, color: new THREE.Color(0.9, 0.9, 0.9) }));
-    this.tableLabel.scale.set(0.95, 0.28, 1);
-    this.tableLabel.position.y = 0.3;
-    this.tableLabel.userData.noAO = true;
-    g.add(this.tableLabel);
+    // "KING'S TABLE": printed flat on the felt in front of your own seat, readable
+    // from where you sit. Every client places it at its own player's chair, so
+    // each player only sees their own copy.
+    this.tableText = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4 * 300 / 1024), new THREE.MeshStandardMaterial({
+      transparent: true, depthWrite: false, roughness: 0.95, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }));
+    this.tableText.rotation.x = -Math.PI / 2; // lying flat, top of the text toward the centre
+    this.tableText.position.set(0, TABLE_Y + 0.002, SEAT_R - 0.9);
+    this.tableText.renderOrder = 1;
+    this.tableText.visible = false;
     this.tableCardLight = new THREE.PointLight(0xffd090, 0, 2.2, 1.6);
     g.add(this.tableCardLight);
     this.scene.add(g);
@@ -857,6 +868,8 @@ export class World {
     this.clearTable(true);
     this.setTurn(-1);
     this.tableCard.visible = false;
+    this.tableText.visible = false;
+    this.tableText.removeFromParent();
     const u = this.post ? this.post.uniforms : null;
     if (u) { u.uDanger.value = 0; u.uFade.value = 0; u.uWoozy.value = 0; }
   }
@@ -959,23 +972,28 @@ export class World {
       this.mirrorFaceMats[rank] = m;
     }
     this.tableCardMesh.material = [this.mirrorFaceMats[rank], this.handFaceMats[rank], this.edgeMat];
+    // the round's name on the felt in front of you (stays for the whole round)
     if (!this.labelTex[rank]) this.labelTex[rank] = T.tableLabel(rank);
-    this.tableLabel.material.map = this.labelTex[rank];
-    this.tableLabel.material.needsUpdate = true;
+    const text = this.tableText;
+    if (this.me >= 0) {
+      text.material.map = this.labelTex[rank];
+      text.material.needsUpdate = true;
+      text.material.opacity = 0;
+      this.frames[this.me].add(text);
+      text.visible = true;
+      tween(0.8, (t) => { text.material.opacity = t; });
+    }
     this.tableCardHalo.material.uniforms.uColor.value.set(T.RANK_INFO[rank].css).lerp(new THREE.Color(1, 0.8, 0.4), 0.5);
     g.visible = true;
     g.userData.t0 = this.time;
-    this.tableLabel.material.opacity = 0;
     this.sfx('reveal');
     await tween(0.7, (t) => {
       g.scale.setScalar(t); g.position.y = lerp(0.85, 1.12, t);
-      this.tableLabel.material.opacity = t;
       this.tableCardLight.intensity = t * 0.8;
     }, ease.back);
     await wait(4.6);
     await tween(0.6, (t) => {
       g.scale.setScalar(1 - t); g.position.y = lerp(1.12, 0.85, t);
-      this.tableLabel.material.opacity = 1 - t;
       this.tableCardLight.intensity = (1 - t) * 0.8;
     }, ease.in);
     g.visible = false;
