@@ -1,0 +1,63 @@
+// All sound is synthesised with WebAudio: no audio files.
+export class Sfx {
+  constructor() { this.on = true; this.ctx = null; }
+
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.5;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    return this.ctx;
+  }
+
+  tone(freq, dur, { type = 'sine', gain = 0.2, to = null, delay = 0 } = {}) {
+    const c = this.ctx, t0 = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+
+  noise(dur, { gain = 0.2, freq = 2000, q = 1, delay = 0 } = {}) {
+    const c = this.ctx, t0 = c.currentTime + delay;
+    const len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = c.createBufferSource(); src.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = c.createGain(); g.gain.value = gain;
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t0);
+  }
+
+  play(name) {
+    if (!this.on || !this.ensure()) return;
+    switch (name) {
+      case 'card': this.noise(0.09, { gain: 0.25, freq: 3200, q: 0.8 }); break;
+      case 'flip': this.noise(0.12, { gain: 0.3, freq: 1800, q: 1.2 }); this.tone(520, 0.08, { gain: 0.05 }); break;
+      case 'click': this.tone(660, 0.06, { type: 'triangle', gain: 0.12 }); break;
+      case 'select': this.tone(880, 0.05, { type: 'triangle', gain: 0.09 }); break;
+      case 'turn': this.tone(587, 0.12, { type: 'triangle', gain: 0.14 }); this.tone(880, 0.2, { type: 'triangle', gain: 0.14, delay: 0.1 }); break;
+      case 'liar': this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); break;
+      case 'lift': this.tone(300, 0.25, { gain: 0.06, to: 520 }); break;
+      case 'gulp': for (let i = 0; i < 3; i++) this.tone(170, 0.12, { gain: 0.2, to: 90, delay: i * 0.2 }); break;
+      case 'heart': for (let i = 0; i < 3; i++) { this.tone(62, 0.14, { gain: 0.5, delay: i * 0.36 }); this.tone(52, 0.16, { gain: 0.4, delay: i * 0.36 + 0.13 }); } break;
+      case 'out': this.tone(196, 1.1, { type: 'sawtooth', gain: 0.18, to: 40 }); this.noise(0.6, { gain: 0.25, freq: 300 }); break;
+      case 'thud': this.tone(90, 0.3, { gain: 0.5, to: 35 }); this.noise(0.12, { gain: 0.3, freq: 250 }); break;
+      case 'safe': this.tone(523, 0.16, { type: 'triangle', gain: 0.14 }); this.tone(784, 0.3, { type: 'triangle', gain: 0.14, delay: 0.13 }); break;
+      case 'win': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', gain: 0.16, delay: i * 0.13 })); break;
+      case 'lose': [392, 330, 262].forEach((f, i) => this.tone(f, 0.35, { type: 'triangle', gain: 0.16, delay: i * 0.18 })); break;
+    }
+  }
+}
