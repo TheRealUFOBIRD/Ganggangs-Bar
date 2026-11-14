@@ -567,6 +567,7 @@ const handlers = {
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
     bubble(ev.seat, claim);
+    sfx.claim(ev.count, G.tableRank); // spoken: "2 Queens"
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
     await world.playCards(c, ev.count);

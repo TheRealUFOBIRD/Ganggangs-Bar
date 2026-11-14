@@ -41,10 +41,18 @@ export class Sfx {
     const files = { liar: 'assets/sfx/liar.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
+    // spoken claims: "1 King", "2 Queens", "3 Aces" ... (assets/sfx/claim/<count>-<rank>.mp3)
+    for (const r of ['A', 'K', 'Q']) for (let n = 1; n <= 3; n++) files[`claim${n}${r}`] = `assets/sfx/claim/${n}-${r}.mp3`;
     for (const [name, url] of Object.entries(files)) {
       fetch(url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b))
         .then((buf) => { this.samples[name] = buf; }).catch(() => {});
     }
+  }
+
+  /** The spoken claim when someone lays cards, e.g. claim(2, 'Q') says "2 Queens". */
+  claim(count, rank) {
+    if (!this.on || !this.ensure()) return;
+    this.sample(`claim${count}${rank}`, 1.2);
   }
 
   /**
