@@ -19,6 +19,9 @@ export function tex(c, repeat, linear = false) {
   return t;
 }
 
+/** Marks a surface texture so the Ultra mode (ultra.js) can build PBR maps for it. */
+function tag(t, kind, args = []) { t.userData = { kind, args }; return t; }
+
 // deterministic random so the bar looks the same for everyone
 let seed = 1337;
 const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -63,7 +66,7 @@ export function woodTexture(base, dark, planks, repeat) {
     g.stroke();
   }
   g.globalAlpha = 1;
-  return tex(c, repeat);
+  return tag(tex(c, repeat), 'wood', [base, dark, planks]);
 }
 
 export function feltTexture(c1 = '#17705f', c2 = '#0b4238', logo = true) {
@@ -85,7 +88,7 @@ export function feltTexture(c1 = '#17705f', c2 = '#0b4238', logo = true) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('G', 512, 522);
   }
-  return tex(c);
+  return tag(tex(c), 'felt');
 }
 
 export function brickTexture() {
@@ -102,7 +105,7 @@ export function brickTexture() {
     }
   }
   grain(g, 512, 512, 5000, 0.08);
-  return tex(c, [5, 2]);
+  return tag(tex(c, [5, 2]), 'brick');
 }
 
 export function rugTexture() {
@@ -121,7 +124,7 @@ export function rugTexture() {
     g.fillStyle = `rgba(0,0,0,${R() * 0.16})`;
     g.fillRect(R() * 512, R() * 512, 2, 3);
   }
-  return tex(c);
+  return tag(tex(c), 'rug');
 }
 
 export function leatherTexture(color) {
@@ -132,7 +135,7 @@ export function leatherTexture(color) {
     g.beginPath(); g.arc(R() * 256, R() * 256, 1 + R() * 2.5, 0, Math.PI * 2); g.fill();
   }
   grain(g, 256, 256, 3000, 0.03);
-  return tex(c, [2, 2]);
+  return tag(tex(c, [2, 2]), 'leather', [color]);
 }
 
 // ---------------------------------------------------------------------- cards

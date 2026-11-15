@@ -6,6 +6,8 @@
 // by -c * 90deg. Chair 0 is at +z and faces the bar (-z).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { setUltraSurfaces } from './ultra.js';
 import * as T from './textures.js';
 import { tween, wait, ease, lerp } from './tween.js';
 import { createPost } from './post.js';
@@ -587,6 +589,14 @@ export class World {
     pl(0x8a5cff, 4, 3.9, 2.1, -1.4);
     pl(0xfff0d0, 6, 3.2, 1.6, 0.25, 3.5);  // pool lamp
     this.boothLight = pl(0xffa040, 2.2, this.boothLightPos.x, this.boothLightPos.y, this.boothLightPos.z, 3);
+
+    // Ultra only: soft area lights from the glowing bottle shelf and the neon sign
+    RectAreaLightUniformsLib.init();
+    const area = (c, i, w, h, x, y, z, look) => { const l = new THREE.RectAreaLight(c, i, w, h); l.position.set(x, y, z); l.lookAt(...look); l.visible = false; s.add(l); return l; };
+    this.ultraLights = [
+      area(0xff8a3c, 2.2, 4.3, 1.6, 0, 1.95, -3.5, [0, 1.6, 0]),
+      area(0xff3d81, 4.5, 1.8, 0.45, 0, 2.62, -3.48, [0, 1.2, 0]),
+    ];
   }
 
   buildSeats() {
@@ -881,7 +891,7 @@ export class World {
   // ============================================================== utilities
   resize() {
     const w = innerWidth, h = innerHeight;
-    const pr = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.75 : 1);
+    const pr = Math.min(devicePixelRatio || 1, this.quality === 'ultra' ? 2 : this.quality === 'high' ? 1.75 : 1);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -894,9 +904,20 @@ export class World {
     this.dustMat.uniforms.uScale.value = h * pr / 900 * 1.7;
   }
 
+  /** 'low' | 'high' | 'ultra' (ultra: PBR surfaces, area lights, sharper shadows, finer AO) */
   setQuality(q) {
     this.quality = q;
-    this.post.setQuality(q === 'high');
+    const ultra = q === 'ultra';
+    this.post.setQuality(q);
+    const sh = ultra ? 4096 : 2048;
+    if (this.spot.shadow.mapSize.x !== sh) {
+      this.spot.shadow.mapSize.set(sh, sh);
+      if (this.spot.shadow.map) { this.spot.shadow.map.dispose(); this.spot.shadow.map = null; }
+    }
+    for (const l of this.ultraLights) l.visible = ultra;
+    this.scene.environmentIntensity = ultra ? 0.26 : 0.2;
+    // generated on first use (a second or two), then cached
+    setUltraSurfaces(this.scene, ultra, this.renderer).catch((e) => console.warn('ultra surfaces:', e));
     this.resize();
   }
 

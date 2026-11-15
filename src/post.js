@@ -94,7 +94,17 @@ export function createPost(renderer, scene, camera) {
     composer, gtao, bloom, lens,
     uniforms: lens.uniforms,
     setSize(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); },
-    setQuality(high) { gtao.enabled = high; },
+    /** 'low': no AO; 'high': AO; 'ultra': AO with more samples and a wider radius */
+    setQuality(q) {
+      gtao.enabled = q !== 'low';
+      if (q === 'ultra') {
+        gtao.updateGtaoMaterial({ radius: 0.42, distanceExponent: 1.3, thickness: 1.5, scale: 1.35, samples: 24, screenSpaceRadius: false });
+        gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 7, rings: 3, samples: 24 });
+      } else {
+        gtao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.2, thickness: 1.2, scale: 1.25, samples: 16, screenSpaceRadius: false });
+        gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+      }
+    },
     render(dt) { composer.render(dt); },
   };
 }
