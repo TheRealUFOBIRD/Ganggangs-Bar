@@ -238,16 +238,16 @@ async function genLeather(size, base, seed) {
   return { color: col, height, rough };
 }
 
-/** Felt: dense fibres. */
+/** Felt: only very fine, dense fibres; otherwise flat and matte (no bumps). */
 async function genFelt(size, seed) {
   const N = makeNoise(seed);
   const height = new Float32Array(size * size), rough = new Float32Array(size * size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     if (x === 0 && y % 24 === 0) await yieldFrame();
     const u = x / size, v = y / size, i = y * size + x;
-    const f = N.fbm(u, v, 180, 180, 3), m = N.fbm(u, v, 14, 14, 3);
-    height[i] = f * 0.55 + m * 0.2;
-    rough[i] = 0.9 + (f - 0.5) * 0.1;
+    const f = N.fbm(u, v, 300, 300, 2);
+    height[i] = f * 0.3;
+    rough[i] = 0.95 + (f - 0.5) * 0.04;
   }
   return { height, rough };
 }
@@ -284,7 +284,7 @@ async function mapsFor(tex, aniso) {
       out = await genWood(size, base, dark, planks, 7 + planks * 31 + base.length);
     } else if (k.kind === 'brick') { size = 1024; strength = 3.2; out = await genBrick(size, 11); }
     else if (k.kind === 'leather') { size = 512; strength = 1.7; out = await genLeather(size, k.args[0], 23); }
-    else if (k.kind === 'felt') { size = 1024; strength = 1.4; out = await genFelt(size, 31); }
+    else if (k.kind === 'felt') { size = 1024; strength = 0.35; out = await genFelt(size, 31); }
     else if (k.kind === 'rug') { size = 1024; strength = 1.1; out = await genRug(size, 41); }
     else return null;
     await yieldFrame();
