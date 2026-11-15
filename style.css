@@ -479,6 +479,38 @@ input:not([type=checkbox]):not([type=range]):focus { border-color: rgba(243, 213
 .seating-msg { font: 700 26px var(--cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--cream); }
 @media (max-width: 860px) { .chars { grid-template-columns: repeat(4, 1fr); } }
 
+/* ----------------------------------------------------- flat glass (v3) */
+/* Flat: no borders, no light edges, no gradients. Only a translucent tint over
+   the blurred room. Covers the in-game buttons, the main menu and the Esc menu. */
+.btn, .btn.primary, .btn.liar, .chip-btn, .panel, .round-chip, .lock-hint, .picker, .toast,
+.slot, .char, .ticket, .seg, input:not([type=checkbox]):not([type=range]) { border: 0 !important; }
+.btn, .chip-btn, .round-chip, .lock-hint, .picker, .toast, .prompt, .bubble:not(.liar) { box-shadow: none; }
+.panel { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); background: rgba(16, 11, 15, 0.5); }
+.btn {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  transition: background .15s, transform .08s, opacity .15s;
+}
+.btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
+.btn.primary { background: rgba(214, 168, 79, 0.34); color: #fff4d8; text-shadow: none; }
+.btn.primary:hover:not(:disabled) { background: rgba(214, 168, 79, 0.5); }
+.btn.liar { background: rgba(255, 77, 94, 0.26); color: #ffe1e4; }
+.btn.liar:hover:not(:disabled) { background: rgba(255, 77, 94, 0.45); color: #fff; }
+.btn.ghost { background: rgba(255, 255, 255, 0.04); }
+.btn kbd, .btn.primary kbd, .btn.liar kbd, .chip-btn kbd { border: 0; background: rgba(255, 255, 255, 0.14); }
+.chip-btn { background: rgba(16, 11, 15, 0.4); }
+.chip-btn:hover { background: rgba(255, 255, 255, 0.12); color: var(--cream); }
+.round-chip, .lock-hint, .picker, .toast, .tag::before, #me-card .me::before, .prompt { background: rgba(16, 11, 15, 0.4); }
+.tag.turn::before { background: rgba(214, 168, 79, 0.2); }
+.bubble:not(.liar) { background: rgba(16, 11, 15, 0.45); }
+.slot, .char, .ticket { background: rgba(255, 255, 255, 0.05); }
+.slot.open { background: rgba(255, 255, 255, 0.02); }
+.char.mine { background: color-mix(in srgb, var(--c) 20%, rgba(16, 11, 15, 0.4)); }
+.seg { background: rgba(255, 255, 255, 0.06); }
+input:not([type=checkbox]):not([type=range]) { background: rgba(255, 255, 255, 0.07); box-shadow: none; }
+input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 255, 0.12); box-shadow: none; }
+.switch i { border: 0; background: rgba(255, 255, 255, 0.12); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation: none !important; }
 }
