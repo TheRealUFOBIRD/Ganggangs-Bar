@@ -778,10 +778,11 @@ const handlers = {
     show('picker', false);
     world.stopPick();
     G.gone[ev.seat].add(ev.glass);
-    world.setTurn(-1);
+    world.setTurn(c, false); // the table light stays on the drinker, in red
     // spiked: another living player comments ("Serves you right") just after the body hits the floor
     if (ev.out && ev.quip) sfx.died(ev.quip.line, voiceFrom(ev.quip.seat), 5.4);
     await world.drink(c, ev.glass, ev.out);
+    world.setTurn(-1);
     G.drinks[ev.seat]++;
     if (ev.out) {
       G.alive[ev.seat] = false;

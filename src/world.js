@@ -70,6 +70,8 @@ export class World {
     this.mode = 'menu';
     this.me = -1;
     this.turnChair = -1;
+    this._ringColor = new THREE.Color();
+    this.cardTurn = true;
     this.pile = [];
     this.lastPlayed = [];
     this.halos = [];
@@ -1498,7 +1500,9 @@ export class World {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.ringAngle += d * damp(7, dt);
       ring.uDir.value.set(-Math.sin(this.ringAngle), -Math.cos(this.ringAngle));
-      ring.uColor.value.set(this.turnChair === this.me ? 0x4dffd2 : 0xffc45e);
+      // red while someone picks and drinks a shot; otherwise teal (you) or gold
+      const ringWant = !this.cardTurn ? 0xff2a3c : this.turnChair === this.me ? 0x4dffd2 : 0xffc45e;
+      ring.uColor.value.lerp(this._ringColor.set(ringWant), damp(7, dt));
     }
 
     // ---------------------------------------------------------- camera
