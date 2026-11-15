@@ -20,8 +20,6 @@
 //   tpose   static models exported in a T-pose: true (or an angle in degrees)
 //           lowers the arms with a small procedural rig (lowerArms in characters.js)
 //   elbow   with tpose: bends the forearms forward by this many degrees (relaxed arms)
-//   shoulder with tpose: where the arms start, as a fraction of the height (only for
-//           bodies that are not human-shaped, e.g. SpongeBob)
 //   back    static models only: sit this many metres further back from the table
 //   meshFix / palmsUp  fixes for broken exports: rescale/mirror parts by
 //             material name, or hands whose rest pose has the palms up (see characters.js)
@@ -40,7 +38,7 @@ export const ROSTER = [
   { id: 'walter', name: 'Walter White', color: '#ffe46b', rig: 'static', pose: 'sit', height: 1.8, tpose: 72, elbow: 75 },
   { id: 'baldi', name: 'Baldi', color: '#4be38a', rig: 'static', pose: 'sit', height: 1.85, tpose: true },
   { id: 'steve', name: 'Steve', color: '#3fc7ff', rig: 'static', pose: 'sit', height: 1.8, tpose: true, hip: 0.375, knee: 0.19, portrait: { y: -0.1, dist: 1.9 } },
-  { id: 'spongebob', name: 'SpongeBob', color: '#ffe14a', rig: 'static', pose: 'seat', height: 0.75, tpose: 70, elbow: 70, shoulder: 0.34 },
+  { id: 'spongebob', name: 'SpongeBob', color: '#ffe14a', rig: 'static', pose: 'seat', height: 0.75 },
   { id: 'walle', name: 'WALL-E', color: '#e0a040', rig: 'static', pose: 'seat', height: 0.75, yaw: 270, portrait: { y: 0.16, dist: 1.05 } },
   { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.42, yaw: 40, portrait: { y: 0.0, dist: 1.15 } },
   { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'sit', height: 1.9, tpose: true, back: 0.14, portrait: { y: -0.16, dist: 1.35 } },

@@ -152,7 +152,7 @@ function sitDown(model, hip = 0.48, knee = 0.26) {
  * torso down around them, blending over a short zone so the shoulder bends
  * instead of tearing. Works in the model's own space (y up, arms along x).
  */
-function lowerArms(model, degrees = 78, elbowDeg = 0, shoulderFrac = 0) {
+function lowerArms(model, degrees = 78, elbowDeg = 0) {
   model.updateWorldMatrix(true, true);
   const inv = model.matrixWorld.clone().invert();
   const meshes = [];
@@ -194,9 +194,7 @@ function lowerArms(model, degrees = 78, elbowDeg = 0, shoulderFrac = 0) {
     const y = pts[i + 1];
     if (y > armY - 0.14 * H && y < armY - 0.07 * H) chest = Math.max(chest, Math.abs(pts[i] - cx));
   }
-  // shoulderFrac (roster `shoulder`): where the arm starts, as a fraction of the height, for
-  // bodies that are not human-shaped (SpongeBob's sponge is wider than a human shoulder)
-  const shoulder = shoulderFrac ? shoulderFrac * H : chest > 0.05 * H ? Math.min(shoulder0, chest) : shoulder0;
+  const shoulder = chest > 0.05 * H ? Math.min(shoulder0, chest) : shoulder0;
   const zone = 0.09 * H;
   const rad = THREE.MathUtils.degToRad(degrees);
   const smooth = (e0, e1, x) => { const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -217,7 +215,7 @@ function lowerArms(model, degrees = 78, elbowDeg = 0, shoulderFrac = 0) {
       if (ax <= shoulder) continue;
       // only the arm: near arm height close to the body, anything further out
       const nearArm = Math.abs(v.y - armY) < zone * 1.6 || ax > shoulder + 0.1 * H;
-      if (!nearArm || v.y < armY - 0.2 * H) continue; // nothing well below the arms (legs, hips)
+      if (!nearArm || v.y < minY + 0.45 * H) continue;
       const w = smooth(shoulder, shoulder + zone, ax);
       if (w <= 0) continue;
       const side = Math.sign(dx);
@@ -494,7 +492,7 @@ export class ModelCharacter {
       o.removeFromParent();
     }
     // T-posed exports: bring the arms down to the sides
-    if (e.tpose) lowerArms(model, typeof e.tpose === 'number' ? e.tpose : 78, e.elbow || 0, e.shoulder || 0);
+    if (e.tpose) lowerArms(model, typeof e.tpose === 'number' ? e.tpose : 78, e.elbow || 0);
     let seat = null;
     if (pose === 'sit') seat = sitDown(model, e.hip || 0.48, e.knee || 0.26); // bend at hips and knees
     model.updateWorldMatrix(true, true);

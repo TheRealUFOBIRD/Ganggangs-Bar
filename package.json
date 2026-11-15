@@ -8,8 +8,7 @@
   "scripts": {
     "build": "node server/build.js",
     "start": "node server/server.js",
-    "dev": "node server/server.js",
-    "check-size": "node scripts/check-size.mjs"
+    "dev": "node server/server.js"
   },
   "engines": {
     "node": ">=18"
