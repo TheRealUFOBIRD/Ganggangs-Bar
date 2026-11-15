@@ -713,7 +713,7 @@ export class World {
     this.scene.add(shaft);
 
     // dust drifting through the light
-    const N = 260, pos = new Float32Array(N * 3), seedA = new Float32Array(N);
+    const N = 150, pos = new Float32Array(N * 3), seedA = new Float32Array(N); // fewer, finer specks
     for (let i = 0; i < N; i++) {
       const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * 1.3;
       pos[i * 3] = Math.cos(a) * rad; pos[i * 3 + 1] = 0.85 + Math.random() * 1.4; pos[i * 3 + 2] = Math.sin(a) * rad;
@@ -734,12 +734,12 @@ export class World {
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float cone = 1.0 - smoothstep(0.2, 1.25, length(p.xz) / max(2.3 - p.y, 0.2));
           vA = cone * (0.35 + 0.65 * abs(sin(uTime * 0.7 + aSeed)));
-          gl_PointSize = uScale * 5.0 / -mv.z;
+          gl_PointSize = uScale * 3.6 / -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
         varying float vA;
-        void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.85, 0.65) * (1.0 - smoothstep(0.0, 0.5, d)) * max(vA, 0.0) * 0.55, 1.0); }`,
+        void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.85, 0.65) * (1.0 - smoothstep(0.0, 0.5, d)) * max(vA, 0.0) * 0.45, 1.0); }`,
     });
     this.scene.add(new THREE.Points(geo, this.dustMat));
 
