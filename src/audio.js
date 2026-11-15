@@ -85,7 +85,7 @@ export class Sfx {
   /** Narrator announcing the new table card, e.g. table('Q') says "Queen's table". Not spatial. */
   table(rank) {
     if (!this.on || !this.ensure()) return;
-    this.sample(`table${rank}`, VOICE * 1.2);
+    this.sample(`table${rank}`, VOICE * 1.8);
   }
 
   /**
