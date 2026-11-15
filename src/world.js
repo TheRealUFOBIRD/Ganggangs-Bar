@@ -205,10 +205,37 @@ export class World {
     // pass, and the pipe's AO behind it showed through the shade as a dark line)
     for (const z of [-1.2, 1.6]) { const m = add(new THREE.CylinderGeometry(0.05, 0.05, 9, 12), pipe, 0, 3.1, z); m.rotation.z = Math.PI / 2; m.userData.noAO = true; }
 
-    // the bar
-    const barWood = this.barWood = std({ map: T.woodTexture('#4a2c1c', '#150b06', 10, [3, 1]), roughness: 0.4 });
-    add(new THREE.BoxGeometry(4.6, 1.02, 0.55), barWood, 0, 0.51, -2.55).castShadow = true;
-    add(new THREE.BoxGeometry(4.8, 0.06, 0.72), std({ color: 0x1a1210, roughness: 0.18, metalness: 0.3 }), 0, 1.05, -2.5);
+    // the bar counter: panelled front on a plinth with a toe kick, brass foot
+    // rail, thick rounded top with a padded leather armrest, LED strip under the
+    // overhang, chrome tap tower with a drip tray. (Woods tagged for Ultra.)
+    const barWood = this.barWood = std({ map: T.woodTexture('#4a2c1c', '#150b06', 10, [3, 1]), roughness: 0.45, envMapIntensity: 0.6 });
+    const barDark = std({ map: T.woodTexture('#2e190e', '#0d0603', 6, [3, 1]), roughness: 0.5, envMapIntensity: 0.5 });
+    const brassBar = std({ color: 0xc9a14a, roughness: 0.28, metalness: 1 });
+    const BZ = -2.55, BF = -2.275;                       // counter centre / front face (z)
+    const bxb = (w, h, d, mat, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z); m.castShadow = true; return m; };
+    bxb(4.6, 0.9, 0.55, barWood, 0, 0.57, BZ);                                   // body
+    bxb(4.56, 0.12, 0.5, barDark, 0, 0.06, BZ - 0.035);                           // recessed plinth
+    bxb(4.62, 0.03, 0.57, barDark, 0, 0.135, BZ);                                 // base moulding
+    // raised panels across the front
+    const panels = 8, pw = 4.4 / panels;
+    for (let i = 0; i < panels; i++) {
+      const x = -2.2 + pw * (i + 0.5);
+      bxb(pw - 0.07, 0.6, 0.012, barDark, x, 0.56, BF + 0.006);                   // recessed field
+      for (const [fw, fh, fx, fy] of [[pw - 0.04, 0.02, 0, 0.31], [pw - 0.04, 0.02, 0, -0.31], [0.02, 0.62, -(pw - 0.06) / 2, 0], [0.02, 0.62, (pw - 0.06) / 2, 0]]) {
+        bxb(fw, fh, 0.016, barWood, x + fx, 0.56 + fy, BF + 0.012);
+      }
+    }
+    // brass foot rail on brackets
+    const rail = add(new THREE.CylinderGeometry(0.022, 0.022, 4.4, 16), brassBar, 0, 0.2, BF + 0.11); rail.rotation.z = Math.PI / 2; rail.castShadow = true;
+    for (let i = 0; i < 5; i++) {
+      const x = -2.0 + i * 1.0;
+      const arm = add(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 10), brassBar, x, 0.2, BF + 0.055); arm.rotation.x = Math.PI / 2;
+    }
+    for (const ex of [-2.2, 2.2]) add(new THREE.SphereGeometry(0.026, 14, 10), brassBar, ex, 0.2, BF + 0.11);
+    // thick rounded top and a padded leather armrest along the front edge
+    const top = new THREE.Mesh(new RoundedBoxGeometry(4.8, 0.06, 0.72, 3, 0.02), std({ map: T.woodTexture('#3a2014', '#0f0703', 8, [4, 1]), roughness: 0.3, envMapIntensity: 0.7 }));
+    top.position.set(0, 1.05, -2.5); top.castShadow = true; top.receiveShadow = true; this.scene.add(top);
+    const arm = add(new THREE.CylinderGeometry(0.034, 0.034, 4.74, 16), std({ map: T.leatherTexture('#3e1018'), roughness: 0.5 }), 0, 1.06, -2.14); arm.rotation.z = Math.PI / 2; arm.castShadow = true;
     add(new THREE.BoxGeometry(4.5, 0.02, 0.02), this.glow(0x2ff3e0), 0, 0.98, -2.26).userData.noAO = true;
     const leather = std({ map: T.leatherTexture('#5a1c26'), roughness: 0.5 });
     const chrome = this.chrome = std({ color: 0x9a9a9a, roughness: 0.25, metalness: 1 });
@@ -218,35 +245,74 @@ export class World {
       add(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 10), chrome, x, 0.37, -1.95);
       add(new THREE.CylinderGeometry(0.16, 0.18, 0.025, 24), chrome, x, 0.013, -1.95);
     }
-    // beer taps on the counter
-    for (let i = 0; i < 3; i++) {
-      const x = 0.9 + i * 0.16;
-      add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 8), chrome, x, 1.19, -2.6);
-      add(new THREE.CylinderGeometry(0.018, 0.012, 0.1, 8), std({ color: [0x7a1f2b, 0x1f4f8a, 0xc49a2a][i], roughness: 0.5 }), x, 1.34, -2.6);
-    }
 
-    // back shelves with bottles
-    add(new THREE.PlaneGeometry(4.3, 1.6), this.glow(new THREE.Color(1.0, 0.42, 0.14), 0.55), 0, 1.95, -3.56).userData.noAO = true;
-    const profile = [[0, 0], [0.04, 0], [0.042, 0.15], [0.016, 0.21], [0.016, 0.29], [0.02, 0.3], [0, 0.3]].map((p) => new THREE.Vector2(p[0], p[1]));
+    // tap tower: chrome T-bar with three tapered handles and a drip tray
+    const tapX = 1.05;
+    const towerProfile = [[0, 0], [0.05, 0], [0.05, 0.01], [0.03, 0.03], [0.026, 0.2], [0, 0.2]].map(([r, y]) => new THREE.Vector2(r, y));
+    add(new THREE.LatheGeometry(towerProfile, 20), chrome, tapX, 1.08, -2.6).castShadow = true;
+    const bar = add(new THREE.CylinderGeometry(0.024, 0.024, 0.44, 16), chrome, tapX, 1.29, -2.6); bar.rotation.z = Math.PI / 2; bar.castShadow = true;
+    const handleProfile = [[0, 0], [0.011, 0], [0.016, 0.02], [0.02, 0.1], [0.017, 0.115], [0, 0.118]].map(([r, y]) => new THREE.Vector2(r, y));
+    [0x7a1f2b, 0x1f4f8a, 0xc49a2a].forEach((c, i) => {
+      const x = tapX - 0.15 + i * 0.15;
+      const spout = add(new THREE.CylinderGeometry(0.008, 0.01, 0.07, 10), chrome, x, 1.25, -2.55); spout.rotation.x = -0.4;
+      add(new THREE.CylinderGeometry(0.013, 0.013, 0.03, 12), chrome, x, 1.32, -2.6);
+      add(new THREE.LatheGeometry(handleProfile, 14), std({ color: c, roughness: 0.4 }), x, 1.335, -2.6).castShadow = true;
+    });
+    add(new THREE.BoxGeometry(0.5, 0.018, 0.13), std({ color: 0x1b1a1e, roughness: 0.35, metalness: 0.8 }), tapX, 1.089, -2.48);
+    for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.46, 0.004, 0.006), chrome, tapX, 1.099, -2.535 + i * 0.013);
+
+    // back shelves: a softly backlit wall (brightest in the middle), wooden
+    // uprights and cornice, shelves with a brass lip and a warm LED strip below
+    const glowCanvas = document.createElement('canvas'); glowCanvas.width = 128; glowCanvas.height = 64;
+    { const g = glowCanvas.getContext('2d');
+      const gr = g.createRadialGradient(64, 36, 4, 64, 32, 80); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#b8b8b8'); gr.addColorStop(1, '#3c3c3c');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+      for (let x = 0; x < 128; x += 8) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(x, 0, 1, 64); } }
+    const glowTex = new THREE.CanvasTexture(glowCanvas); glowTex.colorSpace = THREE.SRGBColorSpace;
+    const backGlow = new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(1.0, 0.42, 0.14).multiplyScalar(0.62), toneMapped: false });
+    add(new THREE.PlaneGeometry(4.3, 1.6), backGlow, 0, 1.95, -3.56).userData.noAO = true;
+    for (const ux of [-2.21, 2.21]) bxb(0.08, 1.6, 0.3, barDark, ux, 1.85, -3.43);   // (no cornice: the neon sign hangs up there)
+    const ledMat = this.glow(new THREE.Color(1.0, 0.75, 0.4), 1.4);
+
+    // bottles: three shapes (wine, round whisky, tall liqueur), each with a label
+    const shapes = [
+      [[0, 0], [0.038, 0], [0.04, 0.17], [0.032, 0.2], [0.013, 0.23], [0.013, 0.30], [0.016, 0.305], [0, 0.305]],
+      [[0, 0], [0.046, 0], [0.047, 0.13], [0.038, 0.16], [0.016, 0.18], [0.016, 0.23], [0.019, 0.235], [0, 0.235]],
+      [[0, 0], [0.033, 0], [0.034, 0.2], [0.024, 0.23], [0.011, 0.25], [0.011, 0.32], [0.014, 0.325], [0, 0.325]],
+    ].map((pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 16));
+    const bodyR = [0.04, 0.047, 0.034], labelY = [0.08, 0.065, 0.1];
     const bottleMat = new THREE.MeshPhysicalMaterial({ roughness: 0.08, transparent: true, opacity: 0.86, envMapIntensity: 2.5 });
-    const bottles = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 16), bottleMat, 54);
+    const counts = [0, 0, 0];
+    for (let shelf = 0; shelf < 3; shelf++) for (let i = 0; i < 18; i++) counts[(i + shelf * 2) % 3]++;
+    const bottleSets = shapes.map((geo, k) => new THREE.InstancedMesh(geo, bottleMat, counts[k]));
+    const labels = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true), std({ roughness: 0.8 }), 54);
     const colors = [0x2f7d3a, 0xb5651d, 0x1f4f8a, 0xd8d2c0, 0x7d1f2b, 0x3a8f84, 0xc49a2a];
+    const labelColors = [0xefe4cc, 0x1c1a18, 0xc9a14a, 0xefe4cc, 0x7a1f2b];
     const dummy = new THREE.Object3D(), col = new THREE.Color();
+    const used = [0, 0, 0];
     let n = 0;
     for (let shelf = 0; shelf < 3; shelf++) {
       const y = 1.3 + shelf * 0.5;
-      add(new THREE.BoxGeometry(4.3, 0.035, 0.24), barWood, 0, y - 0.018, -3.43);
+      bxb(4.3, 0.04, 0.26, barWood, 0, y - 0.02, -3.43);                          // shelf
+      bxb(4.3, 0.012, 0.01, brassBar, 0, y - 0.006, -3.297);                       // brass lip
+      add(new THREE.BoxGeometry(4.2, 0.008, 0.012), ledMat, 0, y - 0.045, -3.32).userData.noAO = true; // LED below
       for (let i = 0; i < 18; i++) {
-        dummy.position.set(-2 + i * 0.235 + (Math.sin(i * 12.9 + shelf) * 0.03), y, -3.43 + Math.cos(i * 7.3 + shelf * 2) * 0.04);
-        const sc = 0.8 + ((i * 7 + shelf * 3) % 5) * 0.09;
-        dummy.scale.set(sc, 0.85 + ((i * 3 + shelf) % 4) * 0.1, sc);
-        dummy.updateMatrix();
-        bottles.setMatrixAt(n, dummy.matrix);
-        bottles.setColorAt(n, col.set(colors[(i * 5 + shelf * 2) % colors.length]));
+        const k = (i + shelf * 2) % 3;
+        const x = -2 + i * 0.235 + (Math.sin(i * 12.9 + shelf) * 0.03), z = -3.43 + Math.cos(i * 7.3 + shelf * 2) * 0.04;
+        const sc = 0.85 + ((i * 7 + shelf * 3) % 5) * 0.07, sy = 0.9 + ((i * 3 + shelf) % 4) * 0.08;
+        dummy.position.set(x, y, z); dummy.rotation.set(0, (i * 1.7) % 6.28, 0); dummy.scale.set(sc, sy, sc); dummy.updateMatrix();
+        bottleSets[k].setMatrixAt(used[k], dummy.matrix);
+        bottleSets[k].setColorAt(used[k], col.set(colors[(i * 5 + shelf * 2) % colors.length]));
+        used[k]++;
+        // label: a short band around the body
+        dummy.position.set(x, y + labelY[k] * sy, z); dummy.scale.set(bodyR[k] * sc * 1.03, 0.06 * sy, bodyR[k] * sc * 1.03); dummy.updateMatrix();
+        labels.setMatrixAt(n, dummy.matrix);
+        labels.setColorAt(n, col.set(labelColors[(i * 3 + shelf) % labelColors.length]));
         n++;
       }
     }
-    this.scene.add(bottles);
+    for (const b of bottleSets) this.scene.add(b);
+    this.scene.add(labels);
 
     // neon sign
     this.neonMat = new THREE.ShaderMaterial({
