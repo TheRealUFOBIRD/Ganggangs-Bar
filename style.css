@@ -422,6 +422,19 @@ input:not([type=checkbox]):not([type=range]):focus { border-color: rgba(243, 213
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 34px rgba(0, 0, 0, 0.35);
 }
 .prompt .timer { border-radius: 2px; }
+
+/* round counter: see-through frosted glass like the action tray, modern number */
+.round-chip {
+  align-items: center; gap: 10px; padding: 7px 14px 7px 15px;
+  background: var(--glass-sheen), rgba(14, 10, 14, 0.3);
+  backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.round-chip .eyebrow { color: rgba(255, 255, 255, 0.6); }
+.round-chip b {
+  font: 700 22px/1 var(--cond); font-style: normal; letter-spacing: 0.02em;
+  color: #fff; font-variant-numeric: tabular-nums;
+}
 .actions .btn { padding: 12px 20px; font-size: 16px; }
 
 /* ------------------------------------------------- character portraits */
