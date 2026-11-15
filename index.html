@@ -67,29 +67,28 @@
 
     <!-- ================================= lobby -->
     <section id="lobby" class="screen hidden">
-      <div class="panel lobby-panel">
-        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div class="panel lobby-panel mm">
         <div class="ticket">
           <div>
             <div class="eyebrow">Table</div>
             <div id="lobby-code" class="big-code">----</div>
             <div id="lobby-lock" class="eyebrow dim"></div>
           </div>
-          <button id="btn-copy" class="btn ghost small">Copy invite link</button>
+          <button id="btn-copy" class="btn mm-join small">Copy invite link</button>
         </div>
 
-        <div class="section-title"><span>Seats</span></div>
+        <div class="mm-title"><span>Seats</span></div>
         <ul id="slots" class="slots"></ul>
 
-        <div class="section-title"><span>Who do you play?</span></div>
+        <div class="mm-title"><span>Who do you play?</span></div>
         <div class="char-pick-line">You play <b id="char-pick"></b></div>
         <div id="chars" class="chars"></div>
 
         <div class="row" id="host-controls">
-          <button id="btn-bot" class="btn">Add bot</button>
+          <button id="btn-bot" class="btn mm-join">Add bot</button>
           <label class="switch"><input type="checkbox" id="lobby-public"><i></i><span>Public</span></label>
           <span class="grow"></span>
-          <button id="btn-start" class="btn primary">Start game</button>
+          <div class="mm-cta-wrap"><button id="btn-start" class="btn primary wide mm-cta">Start game</button></div>
         </div>
         <p id="lobby-hint" class="hint"></p>
         <button id="btn-leave" class="link danger">Leave the table</button>
@@ -134,9 +133,8 @@
 
     <!-- ============================ options (Esc) -->
     <div id="options" class="overlay hidden">
-      <div class="panel options-panel" role="dialog" aria-labelledby="options-title">
-        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-        <h2 id="options-title">Options</h2>
+      <div class="panel options-panel mm" role="dialog" aria-labelledby="options-title">
+        <div class="mm-title mm-big"><span id="options-title">Options</span></div>
 
         <div class="opt-row">
           <label class="switch"><input type="checkbox" id="opt-music"><i></i><span>Radio</span></label>
@@ -167,7 +165,7 @@
         </div>
 
         <div class="opt-actions">
-          <button id="btn-resume" class="btn primary">Back to the table</button>
+          <div class="mm-cta-wrap"><button id="btn-resume" class="btn primary wide mm-cta">Back to the table</button></div>
           <button class="link danger" id="btn-quit">Leave the game</button>
         </div>
       </div>
