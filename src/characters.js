@@ -177,14 +177,23 @@ function lowerArms(model, degrees = 78, elbowDeg = 0) {
     if (y > 0.4 && y < 0.52) hip = Math.max(hip, Math.abs(pts[i] - cx));
   }
   if (!hip) hip = 0.12 * H;
-  const shoulder = Math.min(hip * 1.25, 0.2 * H);
+  const shoulder0 = Math.min(hip * 1.25, 0.2 * H);
   // arm height: where the far-out vertices are
   const armYs = [];
-  for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - cx) > shoulder + 0.12 * H) armYs.push(pts[i + 1]);
+  for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - cx) > shoulder0 + 0.12 * H) armYs.push(pts[i + 1]);
   if (armYs.length < 4) return false; // arms already down
   armYs.sort((a, b) => a - b);
   const armY = armYs[armYs.length >> 1];
-  const zone = 0.07 * H;
+  // the arm bends at the armpit: the chest's half width just below the arms (in a
+  // T-pose only the torso is there). The hip-based guess sits too far out on wide
+  // clothes and leaves a stub of arm sticking out sideways.
+  let chest = 0;
+  for (let i = 0; i < pts.length; i += 3) {
+    const y = pts[i + 1];
+    if (y > armY - 0.14 * H && y < armY - 0.07 * H) chest = Math.max(chest, Math.abs(pts[i] - cx));
+  }
+  const shoulder = chest > 0.05 * H ? Math.min(shoulder0, chest) : shoulder0;
+  const zone = 0.09 * H;
   const rad = THREE.MathUtils.degToRad(degrees);
   const smooth = (e0, e1, x) => { const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
   const n = new V3(), q = new Q(), Z = new V3(0, 0, 1);
