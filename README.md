@@ -17,7 +17,7 @@ Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots c
 | --- | --- |
 | Look around | Click the table to lock the mouse, then move it (or drag with the mouse) |
 | Select a card | Aim the crosshair at it and click, or `1`–`5` |
-| Lay the selected cards | `E` or a quick right-click |
+| Lay the selected cards | `E` |
 | Zoom in a little | hold right mouse button |
 | Call liar | `Q` |
 | Pick a shot | Aim at one of your glasses and click, or `1`–`6` |

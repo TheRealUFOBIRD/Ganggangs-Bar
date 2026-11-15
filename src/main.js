@@ -491,13 +491,11 @@ canvas.addEventListener('pointerdown', (e) => {
   interact();
   capture();
 });
-// Right mouse: hold to zoom in a little; a quick click still plays the selected cards.
+// Right mouse: hold to zoom in a little (it does nothing else).
 let rightDown = 0;
 addEventListener('pointerup', (e) => {
   if (e.button !== 2 || !rightDown) return;
-  const quick = performance.now() - rightDown < 250;
   rightDown = 0; world.zooming = false;
-  if (quick && inGame() && !menuOpen) playSelected();
 });
 addEventListener('blur', () => { rightDown = 0; world.zooming = false; });
 addEventListener('pointermove', (e) => {
