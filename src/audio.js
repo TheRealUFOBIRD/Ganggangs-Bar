@@ -6,6 +6,8 @@
 export const CAUGHT_LINES = [
   'next-time-you-are-dead', 'i-hate-you', 'damn-i-was-wrong', 'i-should-not-have-lied', 'man-this-is-fucked-up',
   'well-i-better-dont-die', 'marquis-is-black', 'why-am-i-so-bad', 'man-fuck-this-shit', 'i-hate-this-game',
+  'ah-shit-here-we-go-again', 'guess-ill-die', 'i-dont-wanna-feed-it-no-more', 'man-for-fucks-sake', 'man-i-dont-wanna-die',
+  'oh-fuck-im-cooked', 'this-is-all-olis-fault', 'well-see-you-in-hell-guys', 'what-a-snitch',
 ];
 export const WRONG_LINES = [
   'man-fuck-this-shit', 'i-hate-this-game', 'next-time-you-are-dead', 'why-you-decieve-me-man',
