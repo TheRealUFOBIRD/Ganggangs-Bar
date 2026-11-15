@@ -11,6 +11,11 @@ export const WRONG_LINES = [
   'man-fuck-this-shit', 'i-hate-this-game', 'next-time-you-are-dead', 'why-you-decieve-me-man',
   'wait-he-didnt-lie', 'man-this-is-fucked-up', 'well-i-better-dont-die', 'guess-im-not-a-besser-wisser',
 ];
+// Said by whoever just laid 3 cards at once, right after their claim (assets/sfx/three/*.mp3).
+export const THREE_LINES = [
+  'aint-no-way', 'are-you-insane', 'crazy', 'man-you-better-call-him-out', 'now-thats-risky',
+  'someone-in-here-is-lying', 'someone-is-sweating', 'three-cards-insane', 'you-are-trying-to-hard', 'you-have-a-death-wish',
+];
 
 // Loudness of all recorded voice clips (LIAR, claims, drink lines) relative to
 // the sound-effects volume. Was 1.2-1.3, which was far too loud.
@@ -44,6 +49,7 @@ export class Sfx {
     const files = { liar: 'assets/sfx/liar.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
+    THREE_LINES.forEach((f, i) => { files[`three${i}`] = `assets/sfx/three/${f}.mp3`; });
     // spoken claims: "1 King", "2 Queens", "3 Aces" ... (assets/sfx/claim/<count>-<rank>.mp3)
     for (const r of ['A', 'K', 'Q']) for (let n = 1; n <= 3; n++) files[`claim${n}${r}`] = `assets/sfx/claim/${n}-${r}.mp3`;
     // narrator at the start of each round: "Queen's table" (assets/sfx/table/<rank>.mp3)
@@ -80,6 +86,12 @@ export class Sfx {
   claim(count, rank, pos = null) {
     if (!this.on || !this.ensure()) return;
     this.sample(`claim${count}${rank}`, VOICE, pos);
+    // laying 3 at once: a random remark from the same seat, once the claim has been said
+    if (count === 3) {
+      const claimBuf = this.samples && this.samples[`claim${count}${rank}`];
+      const delay = (claimBuf ? claimBuf.duration : 0.8) + 0.2;
+      this.sample(`three${Math.floor(Math.random() * THREE_LINES.length)}`, VOICE, pos, delay);
+    }
   }
 
   /** Narrator announcing the new table card, e.g. table('Q') says "Queen's table". Not spatial. */
@@ -103,7 +115,7 @@ export class Sfx {
    * Play a recorded clip. With pos (a world position {x,y,z}) it comes from
    * that point in the room, heard from the camera (setListener).
    */
-  sample(name, gain = 1, pos = null) {
+  sample(name, gain = 1, pos = null, delay = 0) {
     const buf = this.samples && this.samples[name];
     if (!buf) return false;
     const src = this.ctx.createBufferSource(); src.buffer = buf;
@@ -119,7 +131,7 @@ export class Sfx {
     } else {
       src.connect(g).connect(this.master);
     }
-    src.start();
+    src.start(this.ctx.currentTime + delay);
     return true;
   }
 
