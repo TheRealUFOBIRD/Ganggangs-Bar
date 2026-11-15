@@ -864,6 +864,22 @@ async function boot() {
   await nextFrame();
   $('loader').classList.add('done');
   setTimeout(() => $('loader').remove(), 900);
+
+  // first visit: the bar and "Press anything to start"; any key or click opens the menu
+  // (skipped for invite links, which go straight to the Join form)
+  const menu = $('menu');
+  const start = (e) => {
+    if (!menu.classList.contains('attract')) return;
+    if (e && e.type === 'keydown') e.preventDefault(); // the key does not land in the name field
+    menu.classList.remove('attract');
+    removeEventListener('keydown', start, true);
+    removeEventListener('pointerdown', start, true);
+  };
+  if (params.has('join') || G || lobby) start();
+  else {
+    addEventListener('keydown', start, true);
+    addEventListener('pointerdown', start, true);
+  }
 }
 
 boot();
