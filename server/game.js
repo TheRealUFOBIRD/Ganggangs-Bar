@@ -201,7 +201,8 @@ export class Game {
       t: 'gameStart', bartender,
       players: this.players.map((p) => ({ seat: p.seat, chair: this.chairs[p.seat], name: p.member.name, bot: p.member.bot, char: p.member.char })),
     }, (p) => ({ you: p.seat }));
-    await this.sleep(1800);
+    // a few seconds to settle in and look around before the first round is dealt
+    await this.sleep(6000);
 
     let starter = this.players[rnd(this.players.length)].seat;
     while (!this.stopped && this.alive().length > 1) starter = await this.round(starter);
