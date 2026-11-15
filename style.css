@@ -209,8 +209,7 @@ body.in-game #scene { cursor: none; }
 }
 .tag.turn { box-shadow: 0 0 28px rgba(214, 168, 79, 0.5), 0 10px 30px rgba(0, 0, 0, 0.35); background-color: rgba(214, 168, 79, 0.16); }
 .tag.out { opacity: 0.45; }
-.tag-name { font: 700 22px/1.1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
-.tag-name::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
+.tag-name { font: 700 22px/1.1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase; display: block; text-align: center; }
 .tag-meta { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 5px; }
 .shots { display: inline-flex; gap: 3px; }
 .shots i { width: 6px; height: 10px; clip-path: polygon(0 0, 100% 0, 85% 100%, 15% 100%); background: var(--brass-hi); }
