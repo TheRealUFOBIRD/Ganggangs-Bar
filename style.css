@@ -604,3 +604,7 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
   content: ""; position: absolute; inset: 0; border-radius: 50%;
   background: conic-gradient(from 0deg, transparent 0 40deg, rgba(255, 255, 255, 0.22) 60deg, transparent 80deg 220deg, rgba(255, 255, 255, 0.14) 240deg, transparent 260deg);
 }
+
+/* ready vote before the first round: a green glow on the tags of players who are ready */
+.tag.ready::before, #me-card .me.ready::before { background: rgba(80, 220, 140, 0.22); }
+.tag.ready .tag-name, #me-card .me.ready .tag-name { color: #b9ffd6; }

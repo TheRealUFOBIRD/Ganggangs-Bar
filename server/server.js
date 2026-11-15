@@ -283,6 +283,7 @@ function handle(s, msg) {
     case 'play':
     case 'call':
     case 'glass':
+    case 'ready':
       if (l && l.game && s.member) l.game.onAction(s.member, msg);
       break;
   }

@@ -308,7 +308,9 @@ function refreshTags() {
     const tag = G.tags[seat];
     tag.classList.toggle('out', !G.alive[seat]);
     tag.classList.toggle('turn', G.turn === seat);
-    tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} · ${CHARACTERS[p.char].name}` : p.name) + (G.alive[seat] ? '' : ' · out');
+    tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} · ${CHARACTERS[p.char].name}` : p.name) + (G.alive[seat] ? '' : ' · out')
+      + (G.readyPhase && G.ready && G.ready[seat] ? ' ✓' : '');
+    tag.classList.toggle('ready', !!(G.readyPhase && G.ready && G.ready[seat]));
     // cards in hand, drawn as little card backs instead of a number
     // spectating (you are out): the server sends every hand, shown face up
     const cards = tag.querySelector('.cards');
@@ -346,12 +348,21 @@ function refreshActions() {
   const rank = RANK_INFO[G.tableRank];
   $('btn-play').disabled = !mine || n === 0 || G.mustCall; // forced: only LIAR is allowed
   $('play-label').textContent = n ? `Lay ${n} as ${n === 1 ? rank.name : rank.plural}` : `Select cards`;
+  if (G.readyPhase) {
+    const me = !!(G.ready && G.ready[G.me]);
+    $('btn-play').disabled = me;
+    $('play-label').textContent = me ? 'Ready ✓' : "I'm ready";
+  }
   $('btn-liar').disabled = !mine || !G.canCall;
   $('btn-liar').classList.toggle('must', !!(mine && G.mustCall));
-  $('hud').classList.toggle('my-turn', mine);
+  // the action bar is dimmed when it isn't your move; the ready vote counts as your move
+  $('hud').classList.toggle('my-turn', mine || !!(G.readyPhase && G.ready && !G.ready[G.me]));
   world.selectable = mine && !G.mustCall;
   let status = '';
-  if (!G.alive[G.me]) status = 'You are out. Look around and enjoy the show.';
+  if (G.readyPhase) {
+    const n = G.ready ? G.ready.filter(Boolean).length : 0;
+    status = G.ready && G.ready[G.me] ? `Waiting for the others · ${n} of ${G.ready.length} ready` : `Press E when you're ready · ${n} of ${G.ready.length} ready`;
+  } else if (!G.alive[G.me]) status = 'You are out. Look around and enjoy the show.';
   else if (mine) status = `Your turn · the table wants ${rank.plural}`;
   else if (G.turn != null && G.turn >= 0) status = `${nameOf(G.turn)} ${G.turn === G.me ? 'are' : 'is'} thinking…`;
   else if (G.tableRank) status = `${rank.name}'s table`;
@@ -378,7 +389,16 @@ function endMyTurn() {
   refreshActions();
 }
 
+function sendReady() {
+  if (!G || !G.readyPhase || (G.ready && G.ready[G.me])) return;
+  sfx.play('click');
+  G.ready[G.me] = true; // shown right away; the server confirms with readyState
+  refreshTags(); refreshActions();
+  net.send({ t: 'ready' });
+}
+
 function playSelected() {
+  if (G && G.readyPhase) return sendReady();
   if (!G || !G.myTurn || G.mustCall || !G.selected.size) return;
   sfx.play('click');
   G.lastPick = [...G.selected]; // which cards of your hand fly to the table
@@ -585,7 +605,20 @@ const handlers = {
     show('lock-hint', !locked());
   },
 
+  async readyCheck(ev) {
+    G.readyPhase = true;
+    G.ready = ev.ready;
+    announce('Take your time', "Press E when you're ready", 'warn');
+    refreshTags(); refreshActions();
+  },
+
+  async readyState(ev) {
+    G.ready = ev.ready;
+    refreshTags(); refreshActions();
+  },
+
   async round(ev) {
+    G.readyPhase = false;
     G.tableRank = ev.tableRank;
     G.roundNo = ev.n;
     G.alive = ev.alive;

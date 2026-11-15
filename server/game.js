@@ -8,7 +8,8 @@ const HAND_SIZE = 5;
 const GLASSES = 6;
 const TURN_MS = 30000;
 const PICK_MS = 15000;
-const FORCED_MS = 15000; // the last one holding cards must call liar: time to press it
+const FORCED_MS = 15000;
+const READY_MS = 60000; // before the first round everyone presses E; it starts anyway after this // the last one holding cards must call liar: time to press it
 
 const rnd = (n) => Math.floor(Math.random() * n);
 const shuffle = (a) => {
@@ -89,14 +90,35 @@ export class Game {
     const p = this.players.find((x) => x.member === member);
     if (!p) return;
     this.broadcast({ t: 'seatBot', seat: p.seat, name: member.name });
+    if (this.readyDone && !this.ready[p.seat]) { this.ready[p.seat] = true; this.readyDone(); }
     if (this.pending && this.pending.seat === p.seat) {
       this.pending.resolve(this.pending.kind === 'glass' ? p.glasses[rnd(p.glasses.length)] : this.botDecide(p));
     }
     if (!this.players.some((x) => !x.member.bot)) this.stop();
   }
 
+  /** Before the first round: wait until every human pressed E (or READY_MS passed). */
+  readyCheck() {
+    this.ready = this.players.map((p) => p.member.bot);
+    return new Promise((resolve) => {
+      const finish = () => { clearTimeout(timer); this.readyDone = null; resolve(); };
+      const timer = setTimeout(finish, READY_MS);
+      this.readyDone = () => {
+        this.broadcast({ t: 'readyState', ready: this.ready });
+        if (this.ready.every(Boolean)) setTimeout(finish, 900); // a short beat after the last one
+      };
+      this.broadcast({ t: 'readyCheck', ready: this.ready, ms: READY_MS });
+      if (this.ready.every(Boolean)) setTimeout(finish, 1500); // only bots? go on
+    });
+  }
+
   // ------------------------------------------------------------------ inputs
   onAction(member, msg) {
+    if (msg.t === 'ready') {
+      const p = this.players.find((x) => x.member === member);
+      if (p && this.readyDone && !this.ready[p.seat]) { this.ready[p.seat] = true; this.readyDone(); }
+      return;
+    }
     const pend = this.pending;
     if (!pend) return;
     const p = this.players[pend.seat];
@@ -201,8 +223,8 @@ export class Game {
       t: 'gameStart', bartender,
       players: this.players.map((p) => ({ seat: p.seat, chair: this.chairs[p.seat], name: p.member.name, bot: p.member.bot, char: p.member.char })),
     }, (p) => ({ you: p.seat }));
-    // a few seconds to settle in and look around before the first round is dealt
-    await this.sleep(6000);
+    // everyone settles in and presses E (ready); bots are ready at once
+    await this.readyCheck();
 
     let starter = this.players[rnd(this.players.length)].seat;
     while (!this.stopped && this.alive().length > 1) starter = await this.round(starter);
