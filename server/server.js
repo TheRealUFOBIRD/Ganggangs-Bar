@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game } from './game.js';
 import { buildClient } from './build.js';
+import { ROSTER } from '../src/roster.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
@@ -107,10 +108,12 @@ function newCode() {
   return code;
 }
 
-const CHARACTERS = 4;
+const CHARACTERS = ROSTER.length; // src/roster.js, shared with the client
+/** A character nobody in the lobby has; random so bots aren't always the same. */
 const freeChar = (l) => {
-  for (let c = 0; c < CHARACTERS; c++) if (!l.members.some((m) => m.char === c)) return c;
-  return 0;
+  const free = [];
+  for (let c = 0; c < CHARACTERS; c++) if (!l.members.some((m) => m.char === c)) free.push(c);
+  return free.length ? free[crypto.randomInt(free.length)] : 0;
 };
 const hashPw = (pw) => crypto.createHash('sha256').update(String(pw)).digest('hex');
 
@@ -402,6 +405,23 @@ const server = http.createServer(async (req, res) => {
   }
   if (p.endsWith('/healthz')) return json(res, 200, { ok: true, lobbies: lobbies.size });
   if (p.endsWith('/api/music')) return json(res, 200, musicList());
+  // Developer tool, off unless GG_DEV=1: index.html?portraits=1 renders every
+  // character's profile picture in the browser and saves it here.
+  if (p.endsWith('/api/dev/portrait') && req.method === 'POST' && process.env.GG_DEV === '1') {
+    const id = String(url.searchParams.get('id') || '').replace(/[^a-z0-9-]/gi, '');
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > 3e6) req.destroy(); else chunks.push(c); });
+    req.on('end', () => {
+      const m = /^data:image\/png;base64,(.+)$/.exec(Buffer.concat(chunks).toString());
+      if (!id || !m) return json(res, 400, { error: 'bad portrait' });
+      const dir = path.join(ROOT, 'assets', 'portraits');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${id}.png`), Buffer.from(m[1], 'base64'));
+      json(res, 200, { ok: true });
+    });
+    return;
+  }
   serveStatic(req, p, res);
 });
 

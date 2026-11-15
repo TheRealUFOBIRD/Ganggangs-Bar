@@ -23,6 +23,36 @@ const side = (L) => ({
   toe: new RegExp(L ? '(lefttoebase_|^toe_l_)' : '(righttoebase_|^toe_r_)', 'i'),
 });
 const FINGER = /(thumb|index|middle|ring|pink)/i;
+
+/** Bone name patterns for rigs that don't use Mixamo/Avatar style names. */
+const RIGS = {
+  humanoid: {
+    hips: /hips?_/i, spine: /spine/i, head: /head_\d/i,
+    side,
+  },
+  valve: { // Source engine biped (Terminator). three.js turns spaces in names into "_".
+    hips: /root[ _]hips/i, spine: /^spine_\d/i, head: /head[ _]neck[ _]upper/i,
+    side: (L) => {
+      const s = L ? 'left' : 'right';
+      const re = (rest) => new RegExp(`^${rest.replace(/ /g, '[ _]')}`, 'i');
+      return {
+        arm: re(`arm ${s} shoulder 2`), fore: re(`arm ${s} elbow`), hand: re(`arm ${s} wrist`),
+        upleg: re(`leg ${s} thigh`), leg: re(`leg ${s} knee`), foot: re(`leg ${s} foot`), toe: /$^/,
+      };
+    },
+  },
+  repo: { // R.E.P.O. robot
+    hips: /^hips_/i, spine: /^torso_\d/i, head: /^head_/i,
+    side: (L) => {
+      const s = L ? 'L' : 'R';
+      return {
+        arm: new RegExp(`^arm_${s}_`, 'i'), fore: new RegExp(`^shoulder_${s}_`, 'i'), hand: new RegExp(`^hand_${s}_`, 'i'),
+        upleg: new RegExp(`^leg_${s}_`, 'i'), leg: new RegExp(`^legs_${s}_`, 'i'), foot: new RegExp(`^foot_${s}_`, 'i'), toe: /$^/,
+      };
+    },
+  },
+};
+const SEAT_TOP = 0.535;
 const isLeft = (name) => /left|_l_/i.test(name);
 
 function findBone(root, re) {
@@ -93,9 +123,12 @@ export class ModelCharacter {
    * meshFix: { materialName: scale } for exports whose meshes lost their node
    * transform: each part is stored mirrored through the origin at its own scale.
    */
-  constructor(url, fanGeo, fanMat, meshFix = null, palmsUp = false) {
-    this.meshFix = meshFix;
-    this.palmsUp = palmsUp; // rest pose has the palms facing up instead of down
+  /** entry: a src/roster.js entry (id, rig, pose, height, yaw, meshFix, palmsUp). */
+  constructor(entry, fanGeo, fanMat) {
+    const url = `assets/models/${entry.id}.glb`;
+    this.entry = entry;
+    this.meshFix = entry.meshFix || null;
+    this.palmsUp = !!entry.palmsUp; // rest pose has the palms facing up instead of down
     this.group = new THREE.Group();
     this.wrap = new THREE.Group();
     this.group.add(this.wrap);
@@ -165,28 +198,38 @@ export class ModelCharacter {
         o.material.side = THREE.FrontSide;
       }
     });
-    this.wrap.add(model);
-    this.group.updateWorldMatrix(true, true);
-
-    const b = this.b = {
-      hips: findBone(model, /hips?_/i),
-      spine: findBone(model, /spine/i),
-      head: findBone(model, /head_\d/i),
+    const rig = RIGS[this.entry.rig || 'humanoid'];
+    if (!rig) return this.setupStatic(model);
+    const b = {
+      hips: findBone(model, rig.hips),
+      spine: findBone(model, rig.spine),
+      head: findBone(model, rig.head),
       L: {}, R: {},
     };
     for (const k of ['L', 'R']) {
-      const re = side(k === 'L');
+      const re = rig.side(k === 'L');
       for (const part of Object.keys(re)) b[k][part] = findBone(model, re[part]);
     }
     const need = [b.hips, b.spine, b.head, b.L.arm, b.L.fore, b.L.hand, b.R.arm, b.R.fore, b.R.hand, b.L.upleg, b.L.leg, b.L.foot, b.R.upleg, b.R.leg, b.R.foot];
-    if (need.some((x) => !x)) { console.warn('Rig is missing bones; character left in rest pose'); return; }
+    if (need.some((x) => !x)) {
+      console.warn(`${this.entry.id}: rig is missing bones, animating it as a static model`);
+      return this.setupStatic(model);
+    }
+    this.b = b;
+    this.wrap.add(model);
+    this.group.updateWorldMatrix(true, true);
 
     const local = (bone) => this.group.worldToLocal(wpos(bone));
-    // face +z: toes point forward
+    // face +z: toes point forward; without toe bones, use the shoulders
     if (b.L.toe && b.R.toe) {
       const f = local(b.L.toe).sub(local(b.L.foot)).add(local(b.R.toe)).sub(local(b.R.foot));
       if (Math.hypot(f.x, f.z) > 1e-6) this.wrap.rotation.y = -Math.atan2(f.x, f.z);
+    } else {
+      const right = local(b.R.arm).sub(local(b.L.arm));
+      const f = new V3(0, 1, 0).cross(right);
+      if (Math.hypot(f.x, f.z) > 1e-6) this.wrap.rotation.y = -Math.atan2(f.x, f.z);
     }
+    if (this.entry.yaw) this.wrap.rotation.y += THREE.MathUtils.degToRad(this.entry.yaw);
     this.group.updateWorldMatrix(true, true);
     // normalise height: ankle -> base of skull is about 1.5 m
     const h = local(b.head).y - Math.min(local(b.L.foot).y, local(b.R.foot).y);
@@ -231,6 +274,91 @@ export class ModelCharacter {
     this.ready = true;
   }
 
+  /**
+   * Models without a usable skeleton (Steve, SpongeBob, WALL-E, a house…):
+   * scaled to the roster height, then either standing at the table (the stool
+   * is hidden) or sitting on the stool. The whole model turns, leans and
+   * topples instead of individual limbs.
+   */
+  setupStatic(model) {
+    const e = this.entry;
+    const pose = e.pose || 'stand';
+    const holder = new THREE.Group(); // pivot at the model's bottom centre
+    holder.add(model);
+    // A skeleton we don't animate can still deform the mesh badly (Maxwell's rest
+    // pose doesn't match his mesh): show skinned meshes as plain meshes.
+    const skinned = [];
+    model.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
+    for (const o of skinned) {
+      const m = new THREE.Mesh(o.geometry, o.material);
+      m.name = o.name;
+      m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      o.parent.add(m);
+      o.removeFromParent();
+    }
+    model.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(model, true);
+    const size = box.getSize(new V3());
+    const s = (e.height || 1.8) / Math.max(size.y, 1e-6);
+    model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    holder.scale.setScalar(s);
+    this.wrap.add(holder);
+    this.holder = holder;
+    const h = size.y * s, depth = size.z * s;
+    const baseY = pose === 'seat' ? SEAT_TOP : 0;
+    this.static = {
+      pose, h, baseY,
+      baseZ: pose === 'stand' ? 0.05 : 0,
+      yaw0: THREE.MathUtils.degToRad(e.yaw || 0),
+      head: new V3(0, baseY + h * (pose === 'stand' ? 0.9 : 0.8), Math.min(depth * 0.35, 0.12)),
+    };
+    this.hidesStool = pose === 'stand';
+    this.wrap.position.set(0, baseY, this.static.baseZ);
+    this.wrap.rotation.set(0, this.static.yaw0, 0);
+    // cards float in front of the body, backs to the table
+    this.fan.position.set(0, Math.max(0.94, baseY + h * 0.5), 0.3);
+    this.fan.rotation.set(-0.25, 0, 0);
+    this.baseQuat = this.wrap.quaternion.clone();
+    this.ready = true;
+  }
+
+  updateStatic(t, dt) {
+    const st = this.static;
+    if (this.fall) {
+      // topple backwards off the stool / onto the floor, a little to one side
+      this.fall.t += Math.min(dt, 0.05);
+      const k = Math.min(1, (this.fall.t / 0.75) ** 2);
+      const bounce = this.fall.t > 0.75 ? Math.max(0, Math.sin((this.fall.t - 0.75) * 14) * 0.06 * Math.exp(-(this.fall.t - 0.75) * 6)) : 0;
+      this.wrap.rotation.set(-k * 1.45 + bounce, st.yaw0 + this.fall.side * k * 0.35, this.fall.side * k * 0.25);
+      this.wrap.position.set(this.fall.side * k * 0.15, lerp(st.baseY, 0.02, k), st.baseZ + k * 0.25);
+      return;
+    }
+    this.lean = lerp(this.lean, this.leanWant, damp(7, dt));
+    this.recoil = Math.max(0, this.recoil - dt * 1.4);
+    // turn the whole body toward what it looks at (players: their view)
+    let wantYaw;
+    if (this.angles) wantYaw = THREE.MathUtils.clamp(this.angles.yaw * 0.6, -0.7, 0.7);
+    else {
+      const local = this.group.worldToLocal(this.look.clone());
+      wantYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z) * 0.5, -0.5, 0.5);
+    }
+    this.yaw = lerp(this.yaw, wantYaw, damp(5, dt));
+    const jitter = t < this.nervousUntil ? Math.sin(t * 34) * 0.025 : 0;
+    const nod = t < this.nodUntil ? Math.sin((this.nodUntil - t) * 12) * 0.06 : 0;
+    const breathe = Math.sin(t * 1.6 + this.phase);
+    const recoil = Math.sin(Math.min(this.recoil, 1) * Math.PI) * 0.1;
+    this.wrap.rotation.set(this.lean * 0.14 - recoil + nod, st.yaw0 + this.yaw, jitter);
+    this.wrap.position.set(0, st.baseY + breathe * 0.004, st.baseZ);
+    // the "hand" is invisible: whatever it holds (a glass) floats to the goal
+    const want = new V3();
+    const mode = this.rightMode;
+    if (mode === 'grip' || mode === 'point') want.copy(this.rightCustom);
+    else if (mode === 'reach') want.set(0, 0.93, 0.8);
+    else want.set(-0.2, 0.84, 0.4);
+    this.rightGoal.lerp(want, damp(mode === 'rest' ? 6 : 11, dt));
+  }
+
   // --------------------------------------------------------------- controls
   setCount(n) {
     this.fanCards.forEach((p, i) => {
@@ -271,6 +399,7 @@ export class ModelCharacter {
   /** Where the eyes are (world), for the first-person camera. */
   getEye(target) {
     if (!this.ready) return this.group.localToWorld(target.set(0, 1.36, 0.05));
+    if (this.static) return this.group.localToWorld(target.copy(this.static.head).add(new V3(0, 0.02, 0.08)));
     wpos(this.b.head, target);
     const gq = this.group.getWorldQuaternion(new Q());
     return target.add(new V3(0, 0.085, 0.07).applyQuaternion(gq));
@@ -278,6 +407,11 @@ export class ModelCharacter {
 
   reset() {
     this.ragdoll = null;
+    this.fall = null;
+    if (this.static) {
+      this.wrap.rotation.set(0, this.static.yaw0, 0);
+      this.wrap.position.set(0, this.static.baseY, this.static.baseZ);
+    }
     this.angles = null;
     this.twist = 0;
     this.lean = this.leanWant = this.recoil = 0;
@@ -288,6 +422,12 @@ export class ModelCharacter {
 
   /** world position of the face (name tag anchor / where a glass goes) */
   getHead(target) {
+    if (this.ready && this.static) {
+      // follows the topple: the head point is carried by the model
+      const p = this.static.head.clone();
+      p.y -= this.static.baseY; p.z -= this.static.baseZ; // relative to the pivot
+      return this.wrap.localToWorld(p);
+    }
     if (this.ready) { wpos(this.b.head, target); target.y += 0.1; return target; }
     return this.group.localToWorld(target.set(0, 1.3, 0));
   }
@@ -295,6 +435,7 @@ export class ModelCharacter {
   /** world position of the mouth */
   getMouth(target) {
     if (!this.ready) return this.getHead(target);
+    if (this.static) return this.group.localToWorld(target.copy(this.static.head).add(new V3(0, -0.06, 0.14)));
     wpos(this.b.head, target);
     target.y += 0.045;
     return target.addScaledVector(new V3(0, 0, 1).applyQuaternion(this.group.getWorldQuaternion(new Q())), 0.11);
@@ -303,6 +444,7 @@ export class ModelCharacter {
   /** where something held in the right hand sits (world) */
   getGrip(target) {
     if (!this.ready) return this.fan.getWorldPosition(target);
+    if (this.static) return this.group.localToWorld(target.copy(this.rightGoal));
     const hand = this.b.R.hand, hq = hand.getWorldQuaternion(new Q());
     wpos(hand, target);
     return target.addScaledVector(this.b.R.fLocal.clone().applyQuaternion(hq), 0.075)
@@ -312,8 +454,9 @@ export class ModelCharacter {
   // ---------------------------------------------------------------- ragdoll
   /** Go limp and fall off the stool. `push` is a character-space shove. */
   startRagdoll(push = new V3(Math.random() < 0.5 ? -1 : 1, 0, -0.5)) {
-    if (!this.ready || this.ragdoll) return;
+    if (!this.ready || this.ragdoll || this.fall) return;
     this.setOut(true);
+    if (this.static) { this.fall = { t: 0, side: Math.sign(push.x) || 1 }; return; }
     const b = this.b;
     const P = {};
     const add = (name, bone, r, lift = 0) => {
@@ -419,6 +562,7 @@ export class ModelCharacter {
   update(t, dt) {
     this.time = t;
     if (!this.ready) return;
+    if (this.static) return this.updateStatic(t, dt);
     const b = this.b;
     for (const [bone, q] of this.rest) bone.quaternion.copy(q);
 

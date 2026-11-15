@@ -1,0 +1,39 @@
+// The playable characters. Shared by the client and the server (plain data,
+// no imports), so both agree on how many characters exist.
+//
+// Fields:
+//   id      file name in assets/models/<id>.glb and assets/portraits/<id>.png
+//   name    shown on hover and in the seat list
+//   color   accent colour (name tag dot, seat bar, portrait ring)
+//   rig     how the skeleton is animated:
+//             'humanoid' (Mixamo / Avatar style names, the default)
+//             'valve'    (Source engine biped names, e.g. Terminator)
+//             'repo'     (R.E.P.O. robot)
+//             'static'   (no usable skeleton: the model is moved as a whole)
+//   pose    static models only: 'stand' (at the table, the stool is hidden)
+//           or 'seat' (sits on top of the stool)
+//   height  static models only: size in metres (standing height, or seated height)
+//   yaw     extra turn in degrees if the model faces the wrong way
+//   meshFix / palmsUp  fixes for broken exports: rescale/mirror parts by
+//             material name, or hands whose rest pose has the palms up (see characters.js)
+//   portrait  framing for the profile picture tool: { y: aim up/down (m), dist (m),
+//             up: camera height as a fraction of dist, negative looks up from below,
+//             pitch: head tilt for the photo, > 0 lifts the chin }
+export const ROSTER = [
+  { id: 'epstein', name: 'Jeffrey', color: '#3df5e0' },
+  { id: 'kirk', name: 'Charlie', color: '#ffd24a' },
+  { id: 'elon', name: 'Elon', color: '#b99bff' },
+  { id: 'biden', name: 'Joe', color: '#6fa8ff' },
+  { id: 'spiderman', name: 'Spider-Man', color: '#ff4a4a' },
+  { id: 'terminator', name: 'Terminator', color: '#c0c8d0', rig: 'valve' },
+  { id: 'repo', name: 'R.E.P.O.', color: '#ff9f40', rig: 'repo', portrait: { y: -0.32, dist: 1.15 } },
+  { id: 'cena', name: 'John Cena', color: '#7dff9a', rig: 'static', pose: 'stand', height: 1.85 },
+  { id: 'walter', name: 'Walter White', color: '#ffe46b', rig: 'static', pose: 'stand', height: 1.8 },
+  { id: 'guts', name: 'Guts', color: '#9aa0b8', rig: 'static', pose: 'stand', height: 1.95 },
+  { id: 'baldi', name: 'Baldi', color: '#4be38a', rig: 'static', pose: 'stand', height: 1.85 },
+  { id: 'steve', name: 'Steve', color: '#3fc7ff', rig: 'static', pose: 'stand', height: 1.8, portrait: { y: -0.12, dist: 1.5 } },
+  { id: 'spongebob', name: 'SpongeBob', color: '#ffe14a', rig: 'static', pose: 'seat', height: 0.75 },
+  { id: 'walle', name: 'WALL-E', color: '#e0a040', rig: 'static', pose: 'seat', height: 0.75, yaw: 180, portrait: { y: 0.16, dist: 1.05 } },
+  { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.5, portrait: { y: 0.0, dist: 1.15 } },
+  { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'stand', height: 1.9, portrait: { y: 0.02, dist: 1.7 } },
+];

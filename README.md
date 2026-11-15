@@ -26,7 +26,12 @@ Every player sits on their own chair; where you look is sent to the others, so y
 
 ## Lobbies
 
-Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character (Donald, Jeffrey, Charlie, Elon); the host can add or remove bots and starts the game.
+Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character by its profile picture (16 to choose from, listed in `src/roster.js`); the host can add or remove bots and starts the game.
+
+### Adding a character
+
+1. Put the model in `assets/models/<id>.glb` and add an entry to `src/roster.js` (`rig: 'static'` for models without a skeleton).
+2. Run the server with `GG_DEV=1` and open `http://localhost:3000/?portraits=<id>` to render its profile picture into `assets/portraits/<id>.png` (`?portraits=1` renders all). `?cast=4,5,6,7` seats those characters at the menu table for a quick look.
 
 ## Run locally
 

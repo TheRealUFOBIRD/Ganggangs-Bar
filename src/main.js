@@ -2,6 +2,7 @@
 // that turns server messages into animations.
 import { World } from './world.js';
 import { ModelCharacter } from './characters.js';
+import { ROSTER } from './roster.js';
 import { makeCardArt, RANK_INFO } from './textures.js';
 import { updateTweens, wait } from './tween.js';
 import { Net } from './net.js';
@@ -17,12 +18,22 @@ const el = (tag, cls, text) => {
 };
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 
-export const CHARACTERS = [
-  { name: 'Donald', color: '#ff7a5c' },
-  { name: 'Jeffrey', color: '#3df5e0' },
-  { name: 'Charlie', color: '#ffd24a' },
-  { name: 'Elon', color: '#b99bff' },
-];
+// every playable character (src/roster.js, shared with the server)
+export const CHARACTERS = ROSTER;
+
+/** Round profile picture of a character (falls back to its initial). */
+function avatar(i, cls = 'avatar') {
+  const c = CHARACTERS[i] || CHARACTERS[0];
+  const a = el('span', cls);
+  a.style.setProperty('--c', c.color);
+  const img = new Image();
+  img.alt = c.name;
+  img.draggable = false;
+  img.onerror = () => { img.remove(); a.textContent = c.name[0]; };
+  img.src = `assets/portraits/${c.id}.png`;
+  a.append(img);
+  return a;
+}
 // which chair each seat takes, by player count (chair 0 faces the bar)
 const LAYOUT = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] };
 const MOUSE_SENS = 0.0022;
@@ -191,8 +202,8 @@ function renderLobby() {
       const ch = CHARACTERS[p.char];
       li.style.setProperty('--c', ch.color);
       const who = el('div', 'slot-who');
-      who.append(el('b', null, p.name), el('span', null, `as ${ch.name}`));
-      li.append(who);
+      who.append(el('b', null, p.name), el('span', null, ch.name));
+      li.append(avatar(p.char, 'avatar small'), who);
       const badges = el('div', 'badges');
       if (p.id === l.hostId) badges.append(el('span', 'badge', 'Host'));
       if (p.bot) badges.append(el('span', 'badge', 'Bot'));
@@ -209,17 +220,22 @@ function renderLobby() {
   const me = l.players.find((p) => p.id === l.you);
   const chars = $('chars');
   chars.replaceChildren();
+  // pick by picture; the name shows on hover and for your own pick
   CHARACTERS.forEach((c, i) => {
     const holder = l.players.find((p) => p.char === i);
     const mine = me && me.char === i;
     const taken = holder && !holder.bot && !mine;
-    const b = el('button', `char${mine ? ' mine' : ''}`);
+    const b = el('button', `char${mine ? ' mine' : ''}${holder && !mine ? ' held' : ''}`);
     b.style.setProperty('--c', c.color);
     b.disabled = !!taken;
-    b.append(el('span', 'char-mono', c.name[0]), el('b', null, c.name), el('span', 'char-by', mine ? 'You' : holder ? holder.name : 'Free'));
+    b.title = holder && !mine ? `${c.name} · ${holder.name}` : c.name;
+    b.setAttribute('aria-label', b.title);
+    b.append(avatar(i, 'avatar'));
+    if (holder && !mine) b.append(el('span', 'char-tag', holder.bot ? 'Bot' : holder.name));
     b.onclick = () => { sfx.play('select'); net.send({ t: 'pickChar', char: i }); };
     chars.append(b);
   });
+  $('char-pick').textContent = me ? CHARACTERS[me.char].name : '';
   show('host-controls', host);
   $('lobby-public').checked = l.isPublic;
   $('btn-bot').disabled = l.players.length >= 4;
@@ -515,6 +531,13 @@ const handlers = {
     show('picker', false);
     $('log').replaceChildren();
     show('end', false);
+    // characters not seen yet are downloaded (and their shaders compiled) first
+    const styles = ev.players.map((p) => p.char);
+    if (styles.some((i) => !world.chars[i] || !world.chars[i].ready)) {
+      show('seating');
+      await world.preload(styles);
+      show('seating', false);
+    } else await world.preload(styles);
     screen('game');
     world.setupPlayers(ev.players.map((p) => ({ chair: chairOf(p.seat), style: p.char })), chairOf(G.me));
     buildTags();
@@ -673,6 +696,11 @@ const handlers = {
 // =============================================================== loop
 let last = performance.now();
 function frame(now) {
+  // keep the loop alive whatever happens inside one frame
+  requestAnimationFrame(frame);
+  try { step(now); } catch (e) { console.error(e); }
+}
+function step(now) {
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
   last = now;
   // catch up if the tab was in the background and events piled up
@@ -683,8 +711,9 @@ function frame(now) {
     sendLook(now);
     G.players.forEach((p, seat) => {
       if (seat === G.me) return;
-      const pos = world.tagPos(chairOf(seat));
       const tag = G.tags[seat];
+      if (!tag) return; // tags are built once the characters are seated
+      const pos = world.tagPos(chairOf(seat));
       if (!pos) { tag.style.opacity = 0; return; }
       tag.style.opacity = '';
       const half = tag.offsetWidth / 2 + 10;
@@ -696,7 +725,6 @@ function frame(now) {
     $('crosshair').classList.toggle('hot', !!hot);
     show('lock-hint', !locked() && !menuOpen && G.alive[G.me]);
   }
-  requestAnimationFrame(frame);
 }
 
 // ============================================================== start
@@ -785,6 +813,18 @@ async function boot() {
         : { pos: [h.x * 0.45 + side.x * 0.25, h.y + 0.03, h.z * 0.45 + side.z * 0.25], look: [h.x, h.y - 0.1, h.z] };
     }, 1500);
     if (params.has('fall')) setTimeout(() => world.drink(i, 2, true), 3000);
+  }
+  if (params.has('cast')) {
+    // developer aid: ?cast=8,9,10,11 seats those roster characters at the menu table
+    const styles = params.get('cast').split(',').map(Number).slice(0, 4);
+    await world.preload(styles);
+    world.setupPlayers(styles.map((style, chair) => ({ chair, style })));
+    world.chars.forEach((c) => c && c.group.parent && c.setCount(5));
+  }
+  if (params.has('portraits')) {
+    // developer tool: re-render every character's profile picture (needs GG_DEV=1 on the server)
+    const { makePortraits } = await import('./portraits.js');
+    window.ggPortraits = await makePortraits(world, params.get('portraits') === '1' ? null : params.get('portraits'));
   }
   last = performance.now();
   requestAnimationFrame(frame);

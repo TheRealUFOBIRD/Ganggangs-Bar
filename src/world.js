@@ -10,6 +10,7 @@ import * as T from './textures.js';
 import { tween, wait, ease, lerp } from './tween.js';
 import { createPost } from './post.js';
 import { ModelCharacter } from './characters.js';
+import { ROSTER } from './roster.js';
 
 const V3 = THREE.Vector3;
 const TABLE_Y = 0.78;
@@ -625,6 +626,7 @@ export class World {
       stool.add(seat, post, base);
       stool.position.z = SEAT_R;
       f.add(stool);
+      (this.stools ||= []).push(stool);
 
       const set = [];
       for (let k = 0; k < 6; k++) {
@@ -644,16 +646,36 @@ export class World {
       }
       this.glasses.push(set);
     }
-    // one character per style; placed on whichever chair its player sits
-    this.chars = [
-      new ModelCharacter('assets/models/trump.glb', this.cardGeo, this.fanMat,
-        { cloth: 2e-6, hands: 2e-6, material: 2e-6, face: 1e-4, eyes: 1e-4 }, true),
-      new ModelCharacter('assets/models/epstein.glb', this.cardGeo, this.fanMat),
-      new ModelCharacter('assets/models/kirk.glb', this.cardGeo, this.fanMat),
-      new ModelCharacter('assets/models/elon.glb', this.cardGeo, this.fanMat),
-    ];
-    for (const c of this.chars) { c.group.position.z = SEAT_R; c.group.rotation.y = Math.PI; }
+    // One character per roster entry, created (and downloaded) the first time
+    // it is needed. The four menu regulars load straight away.
+    this.chars = [];
+    for (let i = 0; i < 4; i++) this.getChar(i);
     this.charAt = [null, null, null, null];
+  }
+
+  /** The character for roster index i, loading it on first use. */
+  getChar(i) {
+    if (!this.chars[i]) {
+      const c = new ModelCharacter(ROSTER[i] || ROSTER[0], this.cardGeo, this.fanMat);
+      c.group.position.z = SEAT_R; c.group.rotation.y = Math.PI;
+      this.chars[i] = c;
+    }
+    return this.chars[i];
+  }
+
+  /** Download the given characters and compile their shaders (before a game starts). */
+  async preload(styles) {
+    await Promise.all(styles.map((i) => this.getChar(i).loaded));
+    const tmp = [];
+    for (const i of styles) {
+      const c = this.chars[i];
+      if (!c.group.parent) { this.scene.add(c.group); tmp.push(c); }
+    }
+    this.scene.updateMatrixWorld();
+    try {
+      if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+    } catch { /* compiling early is only an optimisation */ }
+    tmp.forEach((c) => c.group.removeFromParent());
   }
 
   buildFx() {
@@ -901,7 +923,8 @@ export class World {
     const list = players || [0, 1, 2, 3].map((i) => ({ chair: i, style: i }));
     for (const p of list) {
       this.occupied[p.chair] = true;
-      const c = this.chars[p.style % this.chars.length];
+      const c = this.getChar(p.style);
+      c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5);
       this.frames[p.chair].add(c.group);
       this.charAt[p.chair] = c;
       // Your own body is not drawn for you (it still animates invisibly, so the
@@ -935,7 +958,7 @@ export class World {
 
   setTurn(c) {
     this.turnChair = c;
-    for (const ch of this.chars) ch.look.copy(c >= 0 ? this.headPos(c) : CENTER);
+    for (const ch of this.chars) if (ch) ch.look.copy(c >= 0 ? this.headPos(c) : CENTER);
     // whoever is thinking studies their own cards
     if (c >= 0 && this.charAt[c]) this.charAt[c].fan.getWorldPosition(this.charAt[c].look);
   }
@@ -1267,7 +1290,9 @@ export class World {
 
     // local player's head follows the view
     if (this.me >= 0 && this.charAt[this.me] && !this.dead) this.charAt[this.me].setAngles(this.view.yaw, this.view.pitch);
-    for (const c of this.chars) if (c.group.parent) c.update(t, dt);
+    for (const c of this.chars) if (c && c.group.parent) c.update(t, dt);
+    // standing characters (no skeleton to sit with) push their stool away
+    this.stools.forEach((s, i) => { s.visible = !(this.charAt[i] && this.charAt[i].hidesStool); });
     if (this.carry) {
       const { gl, c, frame, tilt } = this.carry;
       gl.g.position.copy(frame.worldToLocal(c.getGrip(new V3()))).y -= 0.03;
