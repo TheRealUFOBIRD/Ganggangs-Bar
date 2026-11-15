@@ -484,20 +484,23 @@ function capture() {
   } catch { /* not allowed here: free mouse movement still works */ }
 }
 
-canvas.addEventListener('pointerdown', (e) => {
+// mousedown / mouseup, not pointer events: while one button is held, pressing a
+// second one fires no new pointerdown (only a pointermove), so a left click
+// during a right-button zoom was lost.
+canvas.addEventListener('mousedown', (e) => {
   if (!inGame() || menuOpen) return;
-  if (e.button === 2) { rightDown = performance.now(); world.zooming = true; return; }
+  if (e.button === 2) { rightDown = true; world.zooming = true; return; }
   if (e.button !== 0) return;
   interact();
   capture();
 });
 // Right mouse: hold to zoom in a little (it does nothing else).
-let rightDown = 0;
-addEventListener('pointerup', (e) => {
+let rightDown = false;
+addEventListener('mouseup', (e) => {
   if (e.button !== 2 || !rightDown) return;
-  rightDown = 0; world.zooming = false;
+  rightDown = false; world.zooming = false;
 });
-addEventListener('blur', () => { rightDown = 0; world.zooming = false; });
+addEventListener('blur', () => { rightDown = false; world.zooming = false; });
 addEventListener('pointermove', (e) => {
   if (!inGame() || menuOpen) return;
   const s = mouseSens();
