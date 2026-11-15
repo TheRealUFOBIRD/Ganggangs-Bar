@@ -798,7 +798,7 @@ export class World {
     // with slowly drifting 3D dust density. (Additive, so it can never darken.)
     this.volumeMat = new THREE.ShaderMaterial({
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
-      uniforms: { uColor: { value: new THREE.Color(1.0, 0.78, 0.5) }, uTime: { value: 0 }, uStrength: { value: 0.42 } },
+      uniforms: { uColor: { value: new THREE.Color(1.0, 0.78, 0.5) }, uTime: { value: 0 }, uStrength: { value: 0.3 } },
       vertexShader: 'varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
       fragmentShader: /* glsl */`
         uniform vec3 uColor; uniform float uTime, uStrength; varying vec3 vW;
@@ -825,7 +825,10 @@ export class World {
                 float fall = 1.0 / (1.0 + dot(d, d) * 1.6);   // weaker away from the bulb
                 vec3 q = p * 3.2 + vec3(0.0, -uTime * 0.06, uTime * 0.04);
                 float n = noise(q) * 0.65 + noise(q * 2.3 + 7.1) * 0.35;
-                acc += inside * fall * (0.3 + 1.2 * n * n) * smoothstep(0.76, 0.95, y) * stepL;
+                // thick up by the lamp, thin at face height: players seen through the
+                // lower cone must not get a milky veil
+                float hw = mix(0.12, 1.0, smoothstep(1.05, 1.95, y));
+                acc += inside * fall * hw * (0.3 + 1.2 * n * n) * smoothstep(0.76, 0.95, y) * stepL;
               }
             }
             p += dir * stepL;

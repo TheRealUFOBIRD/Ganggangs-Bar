@@ -4717,7 +4717,7 @@ void main() {
           float facing = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2);
           float a = facing * smoothstep(0.0, 0.25, h) * pow(h, 1.6) * 0.085;
           gl_FragColor = vec4(uColor * a, 1.0);
-        }`});this.shaftMat=e;let t=new A0(new B0(.12,1.25,1.5,48,1,!0),e);t.position.y=1.5,t.userData.noAO=!0,this.scene.add(t),this.shaft=t,this.volumeMat=new re({transparent:!0,blending:Mt,depthWrite:!1,side:_t,uniforms:{uColor:{value:new f0(1,.78,.5)},uTime:{value:0},uStrength:{value:.42}},vertexShader:"varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }",fragmentShader:`
+        }`});this.shaftMat=e;let t=new A0(new B0(.12,1.25,1.5,48,1,!0),e);t.position.y=1.5,t.userData.noAO=!0,this.scene.add(t),this.shaft=t,this.volumeMat=new re({transparent:!0,blending:Mt,depthWrite:!1,side:_t,uniforms:{uColor:{value:new f0(1,.78,.5)},uTime:{value:0},uStrength:{value:.3}},vertexShader:"varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }",fragmentShader:`
         uniform vec3 uColor; uniform float uTime, uStrength; varying vec3 vW;
         float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float noise(vec3 x) {
@@ -4742,7 +4742,10 @@ void main() {
                 float fall = 1.0 / (1.0 + dot(d, d) * 1.6);   // weaker away from the bulb
                 vec3 q = p * 3.2 + vec3(0.0, -uTime * 0.06, uTime * 0.04);
                 float n = noise(q) * 0.65 + noise(q * 2.3 + 7.1) * 0.35;
-                acc += inside * fall * (0.3 + 1.2 * n * n) * smoothstep(0.76, 0.95, y) * stepL;
+                // thick up by the lamp, thin at face height: players seen through the
+                // lower cone must not get a milky veil
+                float hw = mix(0.12, 1.0, smoothstep(1.05, 1.95, y));
+                acc += inside * fall * hw * (0.3 + 1.2 * n * n) * smoothstep(0.76, 0.95, y) * stepL;
               }
             }
             p += dir * stepL;
