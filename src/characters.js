@@ -771,11 +771,20 @@ export class ModelCharacter {
     this.recoil = Math.max(0, this.recoil - dt * 1.4);
     const recoil = Math.sin(Math.min(this.recoil, 1) * Math.PI) * 0.16;
 
-    // legs: seated, feet shifting a little
+    // legs: seated, feet shifting a little (or straight down for the bartender)
     for (const k of ['L', 'R']) {
       const s = b[k].s;
-      aim(b[k].upleg, b[k].leg, D(s * 0.14 + sway * 0.01, -0.06, 1));
-      aim(b[k].leg, b[k].foot, D(0, -1, 0.1 + sway * 0.03 * s));
+      if (this.standing) {
+        aim(b[k].upleg, b[k].leg, D(s * 0.03, -1, 0.02));
+        aim(b[k].leg, b[k].foot, D(0, -1, 0.03));
+      } else {
+        aim(b[k].upleg, b[k].leg, D(s * 0.14 + sway * 0.01, -0.06, 1));
+        aim(b[k].leg, b[k].foot, D(0, -1, 0.1 + sway * 0.03 * s));
+      }
+    }
+    if (this.standing && !this.legLen) {
+      const k = b.L;
+      this.legLen = wpos(k.upleg).distanceTo(wpos(k.leg)) + wpos(k.leg).distanceTo(wpos(k.foot));
     }
     // torso; a human player looking far to the side turns the shoulders too
     aim(b.spine, b.head, D(sway * 0.025, 1, 0.05 + this.lean * 0.3 - recoil + breathe * 0.006));
@@ -786,15 +795,17 @@ export class ModelCharacter {
     // sit the hips on the stool before solving the arms against fixed targets
     const hips = this.group.worldToLocal(wpos(b.hips));
     this.wrap.position.x -= hips.x;
-    this.wrap.position.y += 0.64 - hips.y;
+    this.wrap.position.y += (this.standing ? this.legLen + 0.08 : 0.64) - hips.y; // standing: feet on the floor
     this.wrap.position.z += -0.04 - hips.z;
     this.wrap.updateMatrixWorld(true);
 
     // left hand holds the fan in front of the chest
     const sL = b.L.s, sR = b.R.s;
     // first person: the left hand goes to wherever the world put your face-up cards
+    // bartender: both hands rest on the counter top in front (STAND_HANDS)
     const hold = this.holdOverride
       ? this.holdOverride.clone()
+      : this.standing ? new V3(sL * 0.24, 1.1 + breathe * 0.003, 0.34)
       : new V3(sL * 0.1 + sway * 0.006, 0.985 + breathe * 0.004, 0.33 + this.lean * 0.05);
     ik(b.L.arm, b.L.fore, b.L.hand, toWorld(hold), D(sL * 0.6, -1, -0.25));
     this.orientHand('L', D(-sL * 0.3, 0.9, 0.3), D(-sL * 0.25, -0.2, -1));
@@ -806,6 +817,7 @@ export class ModelCharacter {
     if (mode === 'fan') want.copy(hold).add(new V3(sR * 0.07, 0.07, 0.03));
     else if (mode === 'reach') want.set(sR * 0.04, 0.93, 0.8);
     else if (mode === 'grip' || mode === 'point') want.copy(this.rightCustom);
+    else if (this.standing) want.set(sR * 0.24, 1.1, 0.34);
     else if (this.firstPerson) want.set(sR * 0.27, 0.8, 0.28); // resting low, out of your face
     else want.set(sR * 0.2 + sway * 0.004, 0.835, 0.4);
     this.rightGoal.lerp(want, damp(mode === 'rest' ? 6 : 11, dt));

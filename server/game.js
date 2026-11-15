@@ -1,5 +1,6 @@
 // Authoritative game engine. One instance per running match.
 // Clients only ever learn their own hand; everything else arrives as events.
+import { ROSTER } from '../src/roster.js';
 
 const RANKS = ['A', 'K', 'Q'];
 const PER_RANK = 8; // 24-card deck, no Jokers
@@ -183,8 +184,13 @@ export class Game {
 
   // -------------------------------------------------------------------- flow
   async run() {
+    // bartender: a random character nobody plays. Only rigged ones (static models
+    // are baked into a sitting shape and cannot stand).
+    const used = new Set(this.players.map((p) => p.member.char));
+    const free = ROSTER.map((e, i) => i).filter((i) => !used.has(i) && (!ROSTER[i].rig || ROSTER[i].rig === 'valve'));
+    const bartender = free.length ? free[rnd(free.length)] : -1;
     this.broadcast({
-      t: 'gameStart',
+      t: 'gameStart', bartender,
       players: this.players.map((p) => ({ seat: p.seat, chair: this.chairs[p.seat], name: p.member.name, bot: p.member.bot, char: p.member.char })),
     }, (p) => ({ you: p.seat }));
     await this.sleep(1800);

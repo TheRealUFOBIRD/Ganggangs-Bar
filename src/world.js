@@ -24,7 +24,7 @@ const EYE_HEIGHT = 1.34; // first-person eye height, the same whoever you play
 // above the table edge, so you look down to check them), and where your
 // invisible left hand sits behind them
 const FAN_SPOT = new V3(0.0, 0.85, 0.24); // lower and closer, so the shots on the table stay visible
-const FAN_SPOT_TURN = new V3(0.0, 1.13, 0.2); // your turn: raised and closer to pick cards (only you see your fan)
+const FAN_SPOT_TURN = new V3(0.0, 1.0, 0.2); // not higher: the table card text on the felt must stay visible // your turn: raised and closer to pick cards (only you see your fan)
 const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -295,7 +295,10 @@ export class World {
     add(new THREE.BoxGeometry(0.94, 2.16, 0.05), std({ color: 0x2a160d, roughness: 0.5 }), 0, 1.08, 0.04, door);
     add(new THREE.PlaneGeometry(0.6, 0.8), std({ map: T.frostedTexture(), roughness: 0.2, emissive: 0xffc488, emissiveIntensity: 0.25 }), 0, 1.55, 0.068, door);
     add(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 10), brass, 0.36, 1.05, 0.1, door);
-    add(new THREE.BoxGeometry(0.5, 0.18, 0.06), std({ map: T.exitSignTexture(), emissive: 0xffffff, emissiveMap: T.exitSignTexture(), emissiveIntensity: 1.6 }), 0, 2.48, 0.03, door);
+    // exit sign: the text only on the front face (box faces: +x, -x, +y, -y, +z front, -z)
+    const signText = std({ map: T.exitSignTexture(), emissive: 0xffffff, emissiveMap: T.exitSignTexture(), emissiveIntensity: 1.6 });
+    const signSide = std({ color: 0x1f6b3a, emissive: 0x2fbf6a, emissiveIntensity: 0.35, roughness: 0.5 });
+    add(new THREE.BoxGeometry(0.5, 0.18, 0.06), [signSide, signSide, signSide, signSide, signText, signSide], 0, 2.48, 0.03, door);
     this.scene.add(door);
     // coat rack
     const rack = new THREE.Group(); rack.position.set(-2.4, 0, 3.05);
@@ -355,10 +358,10 @@ export class World {
 
     // wall clock above the sideboard (shows the real time)
     const clock = this.clock = new THREE.Group(); clock.position.set(0.45, 2.3, 3.36); clock.rotation.y = Math.PI;
-    const face = add(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 40), std({ map: T.clockTexture(), roughness: 0.4 }), 0, 0, 0, clock);
-    face.rotation.x = Math.PI / 2;
-    // CylinderGeometry caps map the texture rotated; turn it upright
-    face.rotation.y = Math.PI;
+    // body: a short cylinder; dial: a flat disc on its front (a disc maps the
+    // texture upright; the cylinder's cap showed it turned a quarter)
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 40), std({ color: 0xe8dcc4, roughness: 0.5 }), 0, 0, 0, clock).rotation.x = Math.PI / 2;
+    add(new THREE.CircleGeometry(0.22, 48), std({ map: T.clockTexture(), roughness: 0.4 }), 0, 0, 0.021, clock);
     const rim = add(new THREE.TorusGeometry(0.225, 0.018, 10, 40), brass, 0, 0, 0.02, clock);
     rim.castShadow = false;
     const handMat = std({ color: 0x1a1414, roughness: 0.5 });
@@ -932,11 +935,20 @@ export class World {
    * players: [{ chair, style }] or null for the menu backdrop.
    * me: the local player's chair (first person), or -1.
    */
-  setupPlayers(players, me = -1) {
+  setupPlayers(players, me = -1, bartender = -1) {
     this.me = me;
     this.occupied = [false, false, false, false];
     this.charAt = [null, null, null, null];
-    this.chars.forEach((c) => { c.group.removeFromParent(); c.group.visible = true; c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
+    this.chars.forEach((c) => { if (!c) return; c.group.removeFromParent(); c.group.visible = true; c.standing = false; c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
+    // a character nobody plays works the bar: standing behind the counter, hands on it
+    if (bartender >= 0 && players) {
+      const c = this.getChar(bartender);
+      c.reset(); c.setFirstPerson(false); c.setCount(0);
+      c.standing = true;
+      c.group.position.set(-0.55, 0, -3.08); // behind the counter (front edge at z -2.28), facing the room
+      c.group.rotation.set(0, 0, 0);
+      this.scene.add(c.group);
+    }
     const list = players || [0, 1, 2, 3].map((i) => ({ chair: i, style: i }));
     for (const p of list) {
       this.occupied[p.chair] = true;

@@ -553,13 +553,14 @@ const handlers = {
     show('end', false);
     // characters not seen yet are downloaded (and their shaders compiled) first
     const styles = ev.players.map((p) => p.char);
+    if (ev.bartender >= 0) styles.push(ev.bartender); // loads with the players
     if (styles.some((i) => !world.chars[i] || !world.chars[i].ready)) {
       show('seating');
       await world.preload(styles);
       show('seating', false);
     } else await world.preload(styles);
     screen('game');
-    world.setupPlayers(ev.players.map((p) => ({ chair: chairOf(p.seat), style: p.char })), chairOf(G.me));
+    world.setupPlayers(ev.players.map((p) => ({ chair: chairOf(p.seat), style: p.char })), chairOf(G.me), ev.bartender);
     buildTags();
     refreshActions();
     announce('Take a seat', 'Six shots each. One of yours is spiked.');
