@@ -8,6 +8,7 @@ Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots c
 - Each round has a **table card** (Aces, Kings or Queens). It floats over the table for a few seconds when the round starts. Everyone gets 5 cards.
 - On your turn lay 1–3 cards face down. You always claim they are the table card.
 - Instead of playing, you may call the previous player a **liar**. The cards are flipped.
+- If everyone else is out of cards, you must call liar (you have 15 seconds; then the game calls it for you).
 - Whoever was wrong picks one of their 6 shots on the table and drinks it. One of the six is spiked: drink it and you fall off your stool. You're out.
 - The last player still sitting wins.
 

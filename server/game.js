@@ -8,6 +8,7 @@ const HAND_SIZE = 5;
 const GLASSES = 6;
 const TURN_MS = 30000;
 const PICK_MS = 15000;
+const FORCED_MS = 15000; // the last one holding cards must call liar: time to press it
 
 const rnd = (n) => Math.floor(Math.random() * n);
 const shuffle = (a) => {
@@ -106,7 +107,7 @@ export class Game {
     }
     if (msg.t === 'call') {
       if (pend.canCall) pend.resolve({ call: true });
-    } else if (msg.t === 'play') {
+    } else if (msg.t === 'play' && !pend.callOnly) {
       const idx = Array.isArray(msg.cards) ? [...new Set(msg.cards)] : [];
       const ok = idx.length >= 1 && idx.length <= 3 &&
         idx.every((i) => Number.isInteger(i) && i >= 0 && i < p.hand.length);
@@ -114,15 +115,16 @@ export class Game {
     }
   }
 
-  humanAct(p, canCall) {
+  /** callOnly: the player must call liar (everyone else is out of cards). */
+  humanAct(p, canCall, callOnly = false) {
     return new Promise((resolve) => {
-      const timer = setTimeout(() => done({ idx: [0] }), TURN_MS + 1500);
+      const timer = setTimeout(() => done(callOnly ? { call: true } : { idx: [0] }), (callOnly ? FORCED_MS : TURN_MS) + 1500);
       const done = (a) => {
         clearTimeout(timer);
         if (this.pending && this.pending.seat === p.seat) this.pending = null;
         resolve(a);
       };
-      this.pending = { seat: p.seat, canCall, resolve: done };
+      this.pending = { seat: p.seat, canCall, callOnly, resolve: done };
     });
   }
 
@@ -238,10 +240,14 @@ export class Game {
       const mustCall = !othersWithCards && !!this.last;
       const canCall = !!this.last;
       let action;
-      if (mustCall) {
+      if (mustCall && p.member.bot) {
         this.broadcast({ t: 'turn', seat: cur, canCall: true, mustCall: true, ms: 0 });
         await this.sleep(2200);
         action = { call: true };
+      } else if (mustCall) {
+        // a human presses LIAR themselves (only that is allowed); called for them on timeout
+        this.broadcast({ t: 'turn', seat: cur, canCall: true, mustCall: true, ms: FORCED_MS });
+        action = await this.humanAct(p, true, true);
       } else {
         this.broadcast({ t: 'turn', seat: cur, canCall, mustCall: false, ms: TURN_MS });
         action = p.member.bot ? await this.botAct(p) : await this.humanAct(p, canCall);

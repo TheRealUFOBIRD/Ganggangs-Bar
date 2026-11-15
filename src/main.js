@@ -344,11 +344,12 @@ function refreshActions() {
   const mine = G.myTurn;
   const n = G.selected.size;
   const rank = RANK_INFO[G.tableRank];
-  $('btn-play').disabled = !mine || n === 0;
+  $('btn-play').disabled = !mine || n === 0 || G.mustCall; // forced: only LIAR is allowed
   $('play-label').textContent = n ? `Lay ${n} as ${n === 1 ? rank.name : rank.plural}` : `Select cards`;
   $('btn-liar').disabled = !mine || !G.canCall;
+  $('btn-liar').classList.toggle('must', !!(mine && G.mustCall));
   $('hud').classList.toggle('my-turn', mine);
-  world.selectable = mine;
+  world.selectable = mine && !G.mustCall;
   let status = '';
   if (!G.alive[G.me]) status = 'You are out. Look around and enjoy the show.';
   else if (mine) status = `Your turn · the table wants ${rank.plural}`;
@@ -370,6 +371,7 @@ function startTimer(ms) {
 
 function endMyTurn() {
   G.myTurn = false;
+  G.mustCall = false;
   G.selected.clear();
   world.setSelected(G.selected);
   startTimer(0);
@@ -377,7 +379,7 @@ function endMyTurn() {
 }
 
 function playSelected() {
-  if (!G || !G.myTurn || !G.selected.size) return;
+  if (!G || !G.myTurn || G.mustCall || !G.selected.size) return;
   sfx.play('click');
   net.send({ t: 'play', cards: [...G.selected] });
   endMyTurn();
@@ -616,10 +618,16 @@ const handlers = {
     G.canCall = ev.canCall;
     world.setTurn(chairOf(ev.seat));
     refreshTags();
-    if (ev.mustCall) {
-      // everyone else is out of cards: the game calls liar for this player (server, after ~2 s)
-      announce(ev.seat === G.me ? 'You are the last one holding cards' : `${nameOf(ev.seat)} is the last one holding cards`,
-        ev.seat === G.me ? 'The game calls liar for you' : 'Forced to call liar', 'warn');
+    G.mustCall = !!ev.mustCall && ev.seat === G.me;
+    if (G.mustCall) {
+      // everyone else is out of cards: you have to call liar (the button pulses;
+      // the server calls it for you only if the timer runs out)
+      announce('You are the last one holding cards', 'Call LIAR!', 'warn');
+      G.myTurn = true;
+      sfx.play('turn');
+      startTimer(ev.ms);
+    } else if (ev.mustCall) {
+      announce(`${nameOf(ev.seat)} is the last one holding cards`, 'Forced to call liar', 'warn');
       G.myTurn = false;
     } else if (ev.seat === G.me) {
       G.myTurn = true;
