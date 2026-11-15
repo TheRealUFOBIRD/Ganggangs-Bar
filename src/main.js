@@ -203,7 +203,7 @@ function renderLobby() {
       const ch = CHARACTERS[p.char];
       li.style.setProperty('--c', ch.color);
       const who = el('div', 'slot-who');
-      who.append(el('b', null, p.name), el('span', null, ch.name));
+      who.append(el('b', null, p.name)); // just the player's name (the portrait shows the character)
       li.append(avatar(p.char, 'avatar small'), who);
       const badges = el('div', 'badges');
       if (p.id === l.hostId) badges.append(el('span', 'badge', 'Host'));

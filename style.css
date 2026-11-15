@@ -840,3 +840,9 @@ body:not(.in-game) #ui .toast { left: auto; right: 34px; bottom: 34px; transform
 .mm-cta-wrap::before, .mm-cta-wrap::after { left: 18px; right: 18px; }
 .mm-cta-wrap:hover::before, .mm-cta-wrap:hover::after { transform: scaleX(1); }
 .mm-cta-wrap:active::before, .mm-cta-wrap:active::after { transform: scaleX(1); }
+
+/* lobby seats: no coloured bar, bigger portrait and name */
+.slot::before { display: none; }
+.slot { gap: 14px; min-height: 58px; padding: 8px 14px; }
+.slot .avatar.small { width: 44px; height: 44px; font-size: 18px; }
+.slot-who b { font: 700 19px var(--cond); letter-spacing: 0.04em; color: #f6ecd8; }
