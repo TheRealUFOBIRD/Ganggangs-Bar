@@ -615,6 +615,19 @@ export class World {
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.29, 0.19, 40, 1, true),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.72, 0.4).multiplyScalar(1.1), side: THREE.BackSide, toneMapped: false }));
     inner.position.y = 2.318; inner.userData.noAO = true;
+    // Ultra: the inside of the shade glows brightest by the bulb, dimmer towards the rim
+    this.lampInner = inner;
+    this.lampInnerUltra = new THREE.ShaderMaterial({
+      side: THREE.BackSide, toneMapped: false,
+      vertexShader: 'varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: /* glsl */`
+        varying float vY;
+        void main(){
+          float k = smoothstep(-0.095, 0.095, vY);           // 0 at the rim, 1 by the bulb
+          vec3 c = mix(vec3(0.55, 0.33, 0.16), vec3(1.25, 0.95, 0.62), k * k);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
     s.add(inner);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), this.glow(new THREE.Color(1.0, 0.8, 0.55), 4));
     bulb.position.y = 2.27; bulb.userData.noAO = true;
@@ -634,9 +647,20 @@ export class World {
     // Ultra only: soft area lights from the glowing bottle shelf and the neon sign
     RectAreaLightUniformsLib.init();
     const area = (c, i, w, h, x, y, z, look) => { const l = new THREE.RectAreaLight(c, i, w, h); l.position.set(x, y, z); l.lookAt(...look); l.visible = false; s.add(l); return l; };
+    const spotU = (c, i, dist, angle, pen, pos, target, shadow) => {
+      const l = new THREE.SpotLight(c, i, dist, angle, pen, 1.6);
+      l.position.set(...pos); l.target.position.set(...target);
+      if (shadow) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.02; l.shadow.camera.near = 0.2; }
+      l.visible = false; s.add(l, l.target); return l;
+    };
     this.ultraLights = [
       area(0xff8a3c, 2.2, 4.3, 1.6, 0, 1.95, -3.5, [0, 1.6, 0]),
       area(0xff3d81, 4.5, 1.8, 0.45, 0, 2.62, -3.48, [0, 1.2, 0]),
+      // the pendant lamp also lights the ceiling through its open top
+      spotU(0xffd2a0, 2.2, 2.2, 1.1, 1, [0, 2.36, 0], [0, 3.3, 0], false),
+      // pool table lamp and a down-light on the bar and bottle shelf, with shadows
+      spotU(0xfff0d0, 9, 3.2, 0.95, 0.65, [3.2, 1.55, 0.25], [3.2, 0, 0.25], true),
+      spotU(0xffb070, 7, 4.2, 0.85, 0.8, [0, 3.05, -2.4], [0, 0.9, -3.0], true),
     ];
   }
 
@@ -743,12 +767,12 @@ export class World {
     // soft light shaft under the lamp
     const shaftMat = new THREE.ShaderMaterial({
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uColor: { value: new THREE.Color(1.0, 0.8, 0.55) } },
+      uniforms: { uColor: { value: new THREE.Color(1.0, 0.8, 0.55) }, uTime: { value: 0 }, uRays: { value: 0 } },
       vertexShader: /* glsl */`
-        varying vec3 vN; varying vec3 vV; varying float vH;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vH = uv.y; gl_Position = projectionMatrix * mv; }`,
+        varying vec3 vN; varying vec3 vV; varying float vH; varying float vAng;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vH = uv.y; vAng = atan(position.x, position.z); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */`
-        uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying float vH;
+        uniform vec3 uColor; uniform float uTime, uRays; varying vec3 vN; varying vec3 vV; varying float vH; varying float vAng;
         void main(){
           // clamp: with MSAA the edge samples see vH slightly below 0, and pow() of a
           // negative number is NaN, which the post chain turned into a black dotted
@@ -756,9 +780,13 @@ export class World {
           float h = clamp(vH, 0.0, 1.0);
           float facing = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2);
           float a = facing * smoothstep(0.0, 0.25, h) * pow(h, 1.6) * 0.085;
+          // Ultra: streaks of light through dusty air, drifting slowly
+          float streak = 0.55 + 0.45 * sin(vAng * 9.0 + sin(vAng * 3.0 + uTime * 0.15) * 2.0) * sin(vAng * 5.0 - uTime * 0.11);
+          a *= mix(1.0, streak * 1.9, uRays);
           gl_FragColor = vec4(uColor * a, 1.0);
         }`,
     });
+    this.shaftMat = shaftMat;
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 1.5, 48, 1, true), shaftMat);
     shaft.position.y = 1.5; shaft.userData.noAO = true;
     this.scene.add(shaft);
@@ -954,9 +982,11 @@ export class World {
     await prepareUltraSurfaces(this.scene, this.renderer, (d, n) => onProgress(0.9 * d / n));
     if (this.quality === 'ultra') { onProgress(1); return; }
     for (const l of this.ultraLights) l.visible = true;
+    const innerBase = this.lampInner.material; this.lampInner.material = this.lampInnerUltra;
     await setUltraSurfaces(this.scene, true, this.renderer);
     try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers: compiled on first use */ }
     for (const l of this.ultraLights) l.visible = false;
+    this.lampInner.material = innerBase;
     await setUltraSurfaces(this.scene, false, this.renderer);
     onProgress(1);
   }
@@ -973,6 +1003,9 @@ export class World {
     }
     for (const l of this.ultraLights) l.visible = ultra;
     this.scene.environmentIntensity = ultra ? 0.26 : 0.2;
+    this.shaftMat.uniforms.uRays.value = ultra ? 1 : 0;
+    if (!this.lampInnerBase) this.lampInnerBase = this.lampInner.material;
+    this.lampInner.material = ultra ? this.lampInnerUltra : this.lampInnerBase;
     // generated on first use (a second or two), then cached
     setUltraSurfaces(this.scene, ultra, this.renderer).catch((e) => console.warn('ultra surfaces:', e));
     this.resize();
@@ -1440,6 +1473,24 @@ export class World {
   // ================================================================== frame
   update(dt) {
     const t = this.time += dt;
+
+    // Ultra: drifting beam streaks, and the god rays follow the lamp on screen
+    this.shaftMat.uniforms.uTime.value = t;
+    const gr = this.post.godrays && this.post.godrays.uniforms;
+    if (gr) {
+      let on = 0;
+      if (this.quality === 'ultra') {
+        const bulb = this._bulb || (this._bulb = new V3());
+        bulb.set(0, 2.27, 0);
+        const inFront = bulb.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0;
+        bulb.project(this.camera);
+        const edge = Math.max(Math.abs(bulb.x), Math.abs(bulb.y));
+        on = inFront ? 1 - THREE.MathUtils.smoothstep(edge, 1.0, 1.7) : 0;
+        gr.uLight.value.set(bulb.x * 0.5 + 0.5, bulb.y * 0.5 + 0.5);
+        gr.uAspect.value = this.camera.aspect;
+      }
+      gr.uOn.value = lerp(gr.uOn.value, on, damp(8, dt));
+    }
 
     // hold right mouse button: zoom in a little (this.zooming is set by main.js)
     const zt = this.zoomT || 0, zGoal = this.zooming ? 1 : 0;
