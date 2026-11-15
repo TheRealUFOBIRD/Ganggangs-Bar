@@ -525,8 +525,13 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 #menu.attract .press-start {
   display: block; margin: auto 0 12vh; cursor: pointer;
   font: 700 clamp(18px, 2vw, 24px) var(--cond); letter-spacing: 0.32em; text-transform: uppercase; color: var(--cream);
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9); animation: press-pulse 2.2s ease-in-out infinite;
+  padding: 14px 30px 14px 36px; border-radius: 14px; /* extra left pad balances the letter-spacing */
+  background: rgba(16, 11, 15, 0.4);
+  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
+/* pulse only the text: fading the whole box would switch its blur off and on */
+#menu.attract .press-start span { animation: press-pulse 2.2s ease-in-out infinite; }
 @keyframes press-pulse { 50% { opacity: 0.35; } }
 
 @media (prefers-reduced-motion: reduce) {
