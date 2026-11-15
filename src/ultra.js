@@ -305,12 +305,7 @@ async function mapsFor(tex, aniso) {
   };
 }
 
-/**
- * Switch the bar's surfaces between the normal look and Ultra.
- * Characters are never touched (only materials whose colour map was painted
- * by textures.js carry userData.kind).
- */
-export async function setUltraSurfaces(scene, on, renderer) {
+function taggedMaterials(scene) {
   const mats = new Set();
   scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -319,6 +314,35 @@ export async function setUltraSurfaces(scene, on, renderer) {
       if (t && t.userData && t.userData.kind) mats.add(m);
     }
   });
+  return [...mats];
+}
+
+/**
+ * Loading screen: generate all Ultra maps now and upload them to the GPU, so a
+ * later switch to Ultra is instant. onProgress(done, total).
+ */
+export async function prepareUltraSurfaces(scene, renderer, onProgress = () => {}) {
+  const mats = taggedMaterials(scene);
+  const aniso = renderer.capabilities.getMaxAnisotropy();
+  let done = 0;
+  for (const m of mats) {
+    if (!m.userData.ultraMaps) {
+      const orig = m.userData.ultraOrig ? m.userData.ultraOrig.map : m.map;
+      m.userData.ultraMaps = await mapsFor(orig, aniso);
+      const u = m.userData.ultraMaps;
+      if (u) for (const t of [u.map, u.normalMap, u.roughnessMap]) if (t) renderer.initTexture(t);
+    }
+    onProgress(++done, mats.length);
+  }
+}
+
+/**
+ * Switch the bar's surfaces between the normal look and Ultra.
+ * Characters are never touched (only materials whose colour map was painted
+ * by textures.js carry userData.kind).
+ */
+export async function setUltraSurfaces(scene, on, renderer) {
+  const mats = taggedMaterials(scene);
   const aniso = renderer.capabilities.getMaxAnisotropy();
   for (const m of mats) {
     if (on) {

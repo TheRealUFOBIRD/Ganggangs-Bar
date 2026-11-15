@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { setUltraSurfaces } from './ultra.js';
+import { setUltraSurfaces, prepareUltraSurfaces } from './ultra.js';
 import * as T from './textures.js';
 import { tween, wait, ease, lerp } from './tween.js';
 import { createPost } from './post.js';
@@ -902,6 +902,22 @@ export class World {
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h, pr);
     this.dustMat.uniforms.uScale.value = h * pr / 900 * 1.7;
+  }
+
+  /**
+   * Loading screen: build the Ultra maps and compile Ultra's shader variants
+   * (area lights, normal/roughness maps), so switching to Ultra later is
+   * instant, even if it is never used. onProgress(0..1).
+   */
+  async prepareUltra(onProgress = () => {}) {
+    await prepareUltraSurfaces(this.scene, this.renderer, (d, n) => onProgress(0.9 * d / n));
+    if (this.quality === 'ultra') { onProgress(1); return; }
+    for (const l of this.ultraLights) l.visible = true;
+    await setUltraSurfaces(this.scene, true, this.renderer);
+    try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers: compiled on first use */ }
+    for (const l of this.ultraLights) l.visible = false;
+    await setUltraSurfaces(this.scene, false, this.renderer);
+    onProgress(1);
   }
 
   /** 'low' | 'high' | 'ultra' (ultra: PBR surfaces, area lights, sharper shadows, finer AO) */

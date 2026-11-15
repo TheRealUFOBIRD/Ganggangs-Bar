@@ -842,6 +842,9 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 let loadShown = 0;
 function setLoad(frac, text) {
   loadShown = Math.max(loadShown, Math.min(frac, 1));
+  // the last step jumps straight to full: a slide could not finish while the
+  // main thread is busy compiling, so the bar used to stop short of the end
+  if (loadShown >= 1) $('loader-fill').style.transition = 'none';
   $('loader-fill').style.width = `${(loadShown * 100).toFixed(1)}%`;
   $('loader-pct').textContent = `${Math.round(loadShown * 100)}%`;
   if (text) $('loader-text').textContent = text;
@@ -879,10 +882,13 @@ async function boot() {
   }
   setLoad(0.78, 'Tuning the radio…');
   await Promise.race([sounds, new Promise((r) => setTimeout(r, 8000))]);
-  setLoad(0.84 + 0.04 * (clips / clipsTotal), 'Lighting the lamp…');
+  setLoad(0.8 + 0.04 * (clips / clipsTotal), 'Lighting the lamp…');
   world.setupPlayers(null);
   await nextFrame();
   await world.warmUp();
+  // Ultra graphics: generated and compiled now, so switching to it later is instant
+  setLoad(0.86, 'Polishing the wood…');
+  await world.prepareUltra((f) => setLoad(0.86 + 0.13 * f, 'Polishing the wood…'));
   setLoad(1, 'Doors open');
   world.sfx = (n) => sfx.play(n);
   window.ggWorld = world; // handy in the browser console
@@ -935,8 +941,9 @@ async function boot() {
   }
   last = performance.now();
   requestAnimationFrame(frame);
-  // reveal the bar
+  // reveal the bar (after a moment on the full progress bar)
   await nextFrame();
+  await new Promise((r) => setTimeout(r, 350));
   $('loader').classList.add('done');
   setTimeout(() => $('loader').remove(), 900);
 
