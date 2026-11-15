@@ -832,3 +832,7 @@ body.in-game #ui .toast { top: 84px; bottom: auto; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.96); } }
 body.in-game #ui .toast { animation-name: toast-in-top; }
 @keyframes toast-in-top { from { opacity: 0; transform: translate(-50%, -14px) scale(0.96); } }
+/* in the menus: bottom right, clear of the centred panel */
+body:not(.in-game) #ui .toast { left: auto; right: 34px; bottom: 34px; transform: none; text-align: left; animation-name: toast-in-side; }
+@keyframes toast-in-side { from { opacity: 0; transform: translateX(24px); } }
+@media (max-width: 700px) { body:not(.in-game) #ui .toast { right: 16px; left: 16px; bottom: 16px; } }
