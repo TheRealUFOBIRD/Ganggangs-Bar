@@ -71,31 +71,65 @@ export class Sfx {
     }
   }
 
-  /** The spoken claim when someone lays cards, e.g. claim(2, 'Q') says "2 Queens". */
-  claim(count, rank) {
+  /**
+   * The spoken claim when someone lays cards, e.g. claim(2, 'Q') says "2 Queens".
+   * pos: world position of the speaker's head (null = your own voice, centred).
+   */
+  claim(count, rank, pos = null) {
     if (!this.on || !this.ensure()) return;
-    this.sample(`claim${count}${rank}`, VOICE);
+    this.sample(`claim${count}${rank}`, VOICE, pos);
   }
 
   /**
-   * One voice line for whoever has to drink (index picked by the caller).
-   * wrongCall: the caller accused someone who told the truth.
+   * One voice line for whoever has to drink (index picked by the caller),
+   * spoken from their seat. wrongCall: the caller accused someone who told the truth.
    */
-  drinker(index, wrongCall) {
+  drinker(index, wrongCall, pos = null) {
     if (!this.on || !this.ensure()) return;
     const set = wrongCall ? 'wrong' : 'caught';
     const n = wrongCall ? WRONG_LINES.length : CAUGHT_LINES.length;
-    this.sample(`${set}${index % n}`, VOICE);
+    this.sample(`${set}${index % n}`, VOICE, pos);
   }
 
-  sample(name, gain = 1) {
+  /**
+   * Play a recorded clip. With pos (a world position {x,y,z}) it comes from
+   * that point in the room, heard from the camera (setListener).
+   */
+  sample(name, gain = 1, pos = null) {
     const buf = this.samples && this.samples[name];
     if (!buf) return false;
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const g = this.ctx.createGain(); g.gain.value = gain;
-    src.connect(g).connect(this.master);
+    if (pos) {
+      const p = new PannerNode(this.ctx, {
+        panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.0, rolloffFactor: 0.9, maxDistance: 20,
+        positionX: pos.x, positionY: pos.y, positionZ: pos.z,
+      });
+      // voices across the table are a little quieter than right in your ear; compensate a bit
+      g.gain.value = gain * 1.4;
+      src.connect(g).connect(p).connect(this.master);
+    } else {
+      src.connect(g).connect(this.master);
+    }
     src.start();
     return true;
+  }
+
+  /** Every frame: the "ears" are where the camera is, facing where it looks. */
+  setListener(camera) {
+    if (!this.ctx) return;
+    const L = this.ctx.listener, e = camera.matrixWorld.elements;
+    const px = e[12], py = e[13], pz = e[14];
+    const fx = -e[8], fy = -e[9], fz = -e[10], ux = e[4], uy = e[5], uz = e[6];
+    if (L.positionX) {
+      const t = this.ctx.currentTime;
+      L.positionX.setValueAtTime(px, t); L.positionY.setValueAtTime(py, t); L.positionZ.setValueAtTime(pz, t);
+      L.forwardX.setValueAtTime(fx, t); L.forwardY.setValueAtTime(fy, t); L.forwardZ.setValueAtTime(fz, t);
+      L.upX.setValueAtTime(ux, t); L.upY.setValueAtTime(uy, t); L.upZ.setValueAtTime(uz, t);
+    } else {
+      L.setPosition(px, py, pz);
+      L.setOrientation(fx, fy, fz, ux, uy, uz);
+    }
   }
 
   tone(freq, dur, { type = 'sine', gain = 0.2, to = null, delay = 0 } = {}) {
@@ -124,7 +158,8 @@ export class Sfx {
     src.start(t0);
   }
 
-  play(name) {
+  /** pos: optional world position the sound comes from (used for spoken clips). */
+  play(name, pos = null) {
     if (!this.on || !this.ensure()) return;
     switch (name) {
       case 'card': this.noise(0.09, { gain: 0.25, freq: 3200, q: 0.8 }); break;
@@ -133,7 +168,7 @@ export class Sfx {
       case 'select': this.tone(880, 0.05, { type: 'triangle', gain: 0.09 }); break;
       case 'turn': this.tone(587, 0.12, { type: 'triangle', gain: 0.14 }); this.tone(880, 0.2, { type: 'triangle', gain: 0.14, delay: 0.1 }); break;
       case 'liar':
-        if (!this.sample('liar', VOICE)) { this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); }
+        if (!this.sample('liar', VOICE, pos)) { this.tone(420, 0.5, { type: 'sawtooth', gain: 0.16, to: 90 }); this.noise(0.3, { gain: 0.2, freq: 500 }); }
         break;
       case 'lift': this.tone(300, 0.25, { gain: 0.06, to: 520 }); break;
       case 'gulp': for (let i = 0; i < 3; i++) this.tone(170, 0.12, { gain: 0.2, to: 90, delay: i * 0.2 }); break;

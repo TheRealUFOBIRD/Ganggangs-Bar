@@ -144,6 +144,7 @@ async function pump() {
   pumping = true;
   while (queue.length) {
     const ev = queue.shift();
+    if (!G && ev.t !== 'gameStart') continue; // late events from a game you already left
     try { if (handlers[ev.t]) await handlers[ev.t](ev); } catch (e) { console.error(e); }
   }
   pumping = false;
@@ -256,6 +257,8 @@ $('btn-copy').onclick = async () => {
 
 // =============================================================== game
 // the server picks the chairs (random every game); LAYOUT is only a fallback
+/** Where a seat's voice comes from: that player's mouth. Your own voice plays centred. */
+const voiceFrom = (seat) => (seat === G.me ? null : world.headPos(chairOf(seat)).add({ x: 0, y: -0.08, z: 0 }));
 const chairOf = (seat) => (G.players[seat].chair ?? LAYOUT[G.n][seat]);
 const nameOf = (seat) => (seat === G.me ? 'You' : G.players[seat].name);
 
@@ -598,11 +601,11 @@ const handlers = {
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
     bubble(ev.seat, claim);
-    sfx.claim(ev.count, G.tableRank); // spoken: "2 Queens"
+    sfx.claim(ev.count, G.tableRank, voiceFrom(ev.seat)); // "2 Queens", from whoever laid them
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
     await world.playCards(c, ev.count);
-    if (ev.seat === G.me) world.setMyHand(G.hand);
+    if (G && ev.seat === G.me) world.setMyHand(G.hand); // G is gone if you left meanwhile
   },
 
   async called(ev) {
@@ -614,7 +617,7 @@ const handlers = {
     world.pointAt(chairOf(ev.caller), chairOf(ev.target));
     world.setExpr(chairOf(ev.target), 'shock', 3);
     bubble(ev.caller, 'LIAR!', 'liar');
-    sfx.play('liar');
+    sfx.play('liar', voiceFrom(ev.caller)); // the caller shouts it
     world.flash(0xff5a5a, 0.9);
     await wait(0.9);
     await world.reveal(ev.cards, ev.truth);
@@ -626,7 +629,8 @@ const handlers = {
     // derived from game state every client shares, so all players hear the same line.
     const drinksSoFar = G.drinks.reduce((a, b) => a + b, 0);
     const pick = Math.abs(Math.floor(Math.sin(G.roundNo * 12.9898 + ev.loser * 78.233 + drinksSoFar * 37.719) * 43758.5453));
-    sfx.drinker(pick, ev.truth);
+    // ev.loser is the one who talks: the liar if caught, the caller if it was the truth
+    sfx.drinker(pick, ev.truth, voiceFrom(ev.loser));
     log(`${nameOf(ev.caller)} called ${nameOf(ev.target)}: ${ev.truth ? 'truth' : 'lie'} (${shown}).`);
     await wait(2.3);
     await world.unreveal();
@@ -707,6 +711,7 @@ function step(now) {
   updateTweens(dt * (queue.length > 2 ? 5 : 1));
   world.update(dt);
   if (radio) radio.update();
+  sfx.setListener(world.camera); // voices come from where each player sits
   if (G) {
     sendLook(now);
     G.players.forEach((p, seat) => {
