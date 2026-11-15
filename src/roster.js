@@ -38,6 +38,6 @@ export const ROSTER = [
   { id: 'steve', name: 'Steve', color: '#3fc7ff', rig: 'static', pose: 'sit', height: 1.8, tpose: true, hip: 0.375, knee: 0.19, portrait: { y: -0.1, dist: 1.9 } },
   { id: 'spongebob', name: 'SpongeBob', color: '#ffe14a', rig: 'static', pose: 'seat', height: 0.75 },
   { id: 'walle', name: 'WALL-E', color: '#e0a040', rig: 'static', pose: 'seat', height: 0.75, yaw: 270, portrait: { y: 0.16, dist: 1.05 } },
-  { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.42, portrait: { y: 0.0, dist: 1.15 } },
+  { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.42, yaw: 40, portrait: { y: 0.0, dist: 1.15 } },
   { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'sit', height: 1.9, tpose: true, portrait: { y: -0.16, dist: 1.35 } },
 ];
