@@ -348,15 +348,21 @@ function refreshActions() {
   const rank = RANK_INFO[G.tableRank];
   $('btn-play').disabled = !mine || n === 0 || G.mustCall; // forced: only LIAR is allowed
   $('play-label').textContent = n ? `Lay ${n} as ${n === 1 ? rank.name : rank.plural}` : `Select cards`;
-  if (G.readyPhase) {
+  // ready vote: a big button in the middle of the screen (E works too)
+  const voting = !!G.readyPhase;
+  show('ready-pop', voting);
+  if (voting) {
     const me = !!(G.ready && G.ready[G.me]);
-    $('btn-play').disabled = me;
-    $('play-label').textContent = me ? 'Ready ✓' : "I'm ready";
+    const n = G.ready ? G.ready.filter(Boolean).length : 0;
+    $('btn-ready').disabled = me;
+    $('ready-label').textContent = me ? 'Ready ✓' : "I'm ready";
+    $('ready-pop').classList.toggle('done', me);
+    $('ready-count').textContent = me ? `Waiting for the others · ${n} of ${G.ready.length} ready` : `${n} of ${G.ready.length} ready`;
   }
   $('btn-liar').disabled = !mine || !G.canCall;
   $('btn-liar').classList.toggle('must', !!(mine && G.mustCall));
   // the action bar is dimmed when it isn't your move; the ready vote counts as your move
-  $('hud').classList.toggle('my-turn', mine || !!(G.readyPhase && G.ready && !G.ready[G.me]));
+  $('hud').classList.toggle('my-turn', mine);
   world.selectable = mine && !G.mustCall;
   let status = '';
   if (G.readyPhase) {
@@ -420,6 +426,7 @@ function pickGlass(i) {
 }
 
 $('btn-play').onclick = playSelected;
+$('btn-ready').onclick = (e) => { e.currentTarget.blur(); sendReady(); };
 $('btn-liar').onclick = callLiar;
 // in-game buttons give the focus back after a click, so no key can trigger them later
 for (const id of ['btn-play', 'btn-liar']) $(id).addEventListener('click', (e) => e.currentTarget.blur());
