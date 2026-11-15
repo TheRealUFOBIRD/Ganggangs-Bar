@@ -865,7 +865,8 @@ export class World {
     this.camera.aspect = w / h;
     // keep a usable horizontal field of view on narrow windows
     const need = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / this.camera.aspect);
-    this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 62, 95);
+    this.baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 62, 95);
+    this.camera.fov = this.baseFov * (1 - 0.4 * (this.zoomT || 0));
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h, pr);
     this.dustMat.uniforms.uScale.value = h * pr / 900 * 1.7;
@@ -1290,6 +1291,14 @@ export class World {
   // ================================================================== frame
   update(dt) {
     const t = this.time += dt;
+
+    // hold right mouse button: zoom in a little (this.zooming is set by main.js)
+    const zt = this.zoomT || 0, zGoal = this.zooming ? 1 : 0;
+    if (zt !== zGoal && this.baseFov) {
+      this.zoomT = Math.abs(zGoal - zt) < 0.002 ? zGoal : zt + (zGoal - zt) * Math.min(1, dt * 10);
+      this.camera.fov = this.baseFov * (1 - 0.4 * this.zoomT);
+      this.camera.updateProjectionMatrix();
+    }
 
     // local player's head follows the view
     if (this.me >= 0 && this.charAt[this.me] && !this.dead) this.charAt[this.me].setAngles(this.view.yaw, this.view.pitch);

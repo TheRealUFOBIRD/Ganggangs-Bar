@@ -483,16 +483,27 @@ function capture() {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!inGame() || menuOpen || e.button !== 0) return;
+  if (!inGame() || menuOpen) return;
+  if (e.button === 2) { rightDown = performance.now(); world.zooming = true; return; }
+  if (e.button !== 0) return;
   interact();
   capture();
 });
+// Right mouse: hold to zoom in a little; a quick click still plays the selected cards.
+let rightDown = 0;
+addEventListener('pointerup', (e) => {
+  if (e.button !== 2 || !rightDown) return;
+  const quick = performance.now() - rightDown < 250;
+  rightDown = 0; world.zooming = false;
+  if (quick && inGame() && !menuOpen) playSelected();
+});
+addEventListener('blur', () => { rightDown = 0; world.zooming = false; });
 addEventListener('pointermove', (e) => {
   if (!inGame() || menuOpen) return;
   const s = mouseSens();
   world.addLook(-e.movementX * s, -e.movementY * s);
 });
-canvas.addEventListener('contextmenu', (e) => { if (inGame()) { e.preventDefault(); if (!menuOpen) playSelected(); } });
+canvas.addEventListener('contextmenu', (e) => { if (inGame()) e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('locked', locked());
   // Esc while the mouse is captured: the browser releases it (the page never
