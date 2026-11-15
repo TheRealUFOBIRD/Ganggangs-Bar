@@ -743,7 +743,18 @@ export class World {
     this.pickHalo.userData.noAO = true;
     this.scene.add(this.pickHalo);
 
-    this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    // soft glow shaped like a card: a blurred rounded rectangle that fades to nothing
+    // at the plane's edges (a plain colour made a hard-edged square)
+    const gc = document.createElement('canvas'); gc.width = 256; gc.height = 256;
+    const gx = gc.getContext('2d');
+    gx.filter = 'blur(26px)';
+    gx.fillStyle = '#fff';
+    gx.beginPath();
+    if (gx.roundRect) gx.roundRect(70, 66, 116, 124, 26); else gx.rect(70, 66, 116, 124);
+    gx.fill();
+    const glowTex = new THREE.CanvasTexture(gc);
+    glowTex.colorSpace = THREE.SRGBColorSpace;
+    this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   }
 
   /** Your own cards, face up, held in front of you. */
