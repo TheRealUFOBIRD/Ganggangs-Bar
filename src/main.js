@@ -630,7 +630,6 @@ const handlers = {
     buildTags();
     refreshActions();
     announce('Take a seat', 'Six shots each. One of yours is spiked.');
-    show('lock-hint', !locked());
   },
 
   async readyCheck(ev) {
@@ -852,7 +851,6 @@ function step(now) {
     const h = world.hover;
     const hot = h && ((h.type === 'card' && G.myTurn) || h.type === 'glass');
     $('crosshair').classList.toggle('hot', !!hot);
-    show('lock-hint', !locked() && !menuOpen && G.alive[G.me]);
   }
 }
 
