@@ -1134,12 +1134,31 @@ export class World {
 
   /** A chair slides `count` face-down cards onto the pile. */
   /** remaining: your hand after this play (your own cards only), shown right away. */
-  async playCards(c, count, remaining = null) {
+  /**
+   * remaining: your hand after this play; picked: the indices you laid (your own
+   * cards only). Those cards then fly from their spot in your hand to the pile.
+   */
+  async playCards(c, count, remaining = null, picked = null) {
     const actor = this.charAt[c];
     const fromMyFan = c === this.me && this.myFan.visible;
     const fanPos = fromMyFan ? this.myFan.getWorldPosition(new V3()) : null;
+    // where each laid card sits in your hand right now (before the hand closes up)
+    let picks = null;
+    if (fromMyFan && picked && picked.length === count) {
+      this.myFan.updateMatrixWorld(true);
+      picks = picked.map((i) => {
+        const fc = this.myFanCards[i];
+        if (!fc || !fc.pivot.visible) return null;
+        return { pos: fc.card.getWorldPosition(new V3()), quat: fc.card.getWorldQuaternion(new THREE.Quaternion()), rank: this.myHand[i] };
+      });
+      if (picks.some((p) => !p)) picks = null;
+    }
     if (remaining) this.setMyHand(remaining, false); // the rest of your hand stays up (hidden only when empty)
-    if (actor) {
+    if (actor && picks) {
+      // your own cards already fly from your hand: the (invisible) arm just follows along
+      actor.setRight('reach');
+      wait(0.5 + count * 0.14).then(() => { actor.setRight('rest'); actor.leanWant = 0; });
+    } else if (actor) {
       // right hand picks from the fan, then stretches out over the table
       if (c !== this.me) actor.look.copy(CENTER);
       actor.setRight('fan');
@@ -1154,8 +1173,14 @@ export class World {
     this.lastPlayed = [];
     const jobs = [];
     for (let i = 0; i < count; i++) {
-      const card = this.makeCard(null);
+      const pk = picks && picks[i];
+      const card = this.makeCard(pk ? pk.rank : null);
       card.visible = false;
+      if (pk) {
+        // it starts as the very card in your hand: same spot, angle, size and face
+        card.position.copy(pk.pos); card.quaternion.copy(pk.quat); card.scale.setScalar(1.5);
+        card.visible = true;
+      }
       const a = Math.random() * Math.PI * 2, rad = 0.03 + Math.random() * 0.1;
       const to = new V3(Math.cos(a) * rad, TABLE_Y + 0.002 + this.pile.length * (CARD_T + 0.0003), Math.sin(a) * rad);
       to.addScaledVector(new V3(from.x, 0, from.z).normalize(), 0.07);
@@ -1167,6 +1192,17 @@ export class World {
         await wait(i * 0.14);
         card.visible = true;
         this.sfx('card');
+        if (pk) {
+          // from the hand: shrink to table size and turn face down while it flies
+          const qTo = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yawTo, 0));
+          await tween(0.5, (t) => {
+            card.position.lerpVectors(pk.pos, to, t);
+            card.position.y += Math.sin(t * Math.PI) * 0.08;
+            card.quaternion.slerpQuaternions(pk.quat, qTo, t);
+            card.scale.setScalar(lerp(1.5, 1, t));
+          }, ease.out);
+          return;
+        }
         await tween(0.46, (t) => {
           card.position.lerpVectors(from, to, t);
           card.position.y += Math.sin(t * Math.PI) * 0.1;

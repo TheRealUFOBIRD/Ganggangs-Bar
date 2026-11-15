@@ -381,6 +381,7 @@ function endMyTurn() {
 function playSelected() {
   if (!G || !G.myTurn || G.mustCall || !G.selected.size) return;
   sfx.play('click');
+  G.lastPick = [...G.selected]; // which cards of your hand fly to the table
   net.send({ t: 'play', cards: [...G.selected] });
   endMyTurn();
 }
@@ -655,7 +656,13 @@ const handlers = {
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
     // your own hand: the played cards leave it at once, the rest stays in view
-    await world.playCards(c, ev.count, ev.seat === G.me ? G.hand : null);
+    let picked = null;
+    if (ev.seat === G.me) {
+      // the server lays card 0 when your timer runs out
+      picked = G.lastPick && G.lastPick.length === ev.count ? G.lastPick : [0];
+      G.lastPick = null;
+    }
+    await world.playCards(c, ev.count, ev.seat === G.me ? G.hand : null, picked);
   },
 
   async called(ev) {
