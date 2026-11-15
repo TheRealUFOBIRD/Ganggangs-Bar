@@ -200,7 +200,9 @@ export class World {
     add(new THREE.BoxGeometry(0.06, 1, 7), panel, 4.47, 0.5, -0.1);
     // ceiling pipes
     const pipe = std({ color: 0x3a3532, roughness: 0.4, metalness: 0.8 });
-    for (const z of [-1.2, 1.6]) add(new THREE.CylinderGeometry(0.05, 0.05, 9, 12), pipe, 0, 3.1, z).rotation.z = Math.PI / 2;
+    // (no ambient occlusion on the pipes: the lamp shade is left out of the AO
+    // pass, and the pipe's AO behind it showed through the shade as a dark line)
+    for (const z of [-1.2, 1.6]) { const m = add(new THREE.CylinderGeometry(0.05, 0.05, 9, 12), pipe, 0, 3.1, z); m.rotation.z = Math.PI / 2; m.userData.noAO = true; }
 
     // the bar
     const barWood = this.barWood = std({ map: T.woodTexture('#4a2c1c', '#150b06', 10, [3, 1]), roughness: 0.4 });
@@ -617,9 +619,8 @@ export class World {
     s.add(shade);
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.29, 0.19, 40, 1, true),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.72, 0.4).multiplyScalar(1.1), side: THREE.BackSide, toneMapped: false }));
-    // (no noAO: the shade is solid. Left out of the AO pass, the AO of the ceiling
-    // pipe behind it was drawn over the bright inside, as a dark band with a line)
-    inner.position.y = 2.318;
+    // glowing inside: kept out of the AO pass (AO would black out its deep inside)
+    inner.position.y = 2.318; inner.userData.noAO = true;
     // Ultra: the inside of the shade glows brightest by the bulb, dimmer towards the rim
     this.lampInner = inner;
     this.lampInnerUltra = new THREE.ShaderMaterial({
