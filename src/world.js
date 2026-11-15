@@ -942,8 +942,13 @@ export class World {
     this.tableText.position.set(0, TABLE_Y + 0.002, T.TABLE_TEXT.r); // centred at its radius, toward your chair
     this.tableText.renderOrder = 1;
     this.tableText.visible = false;
+    // Always in the scene (brightness 0 while the card is hidden): inside the
+    // hidden card group it didn't count as a light, so the first table card
+    // added a light and every material (all characters too) had to recompile:
+    // a lag at the start of the first round.
     this.tableCardLight = new THREE.PointLight(0xffd090, 0, 2.2, 1.6);
-    g.add(this.tableCardLight);
+    this.tableCardLight.position.set(0, 1.12, 0);
+    this.scene.add(this.tableCardLight);
     this.scene.add(g);
     this.labelTex = {};
   }
