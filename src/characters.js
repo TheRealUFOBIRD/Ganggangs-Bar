@@ -146,7 +146,7 @@ function sitDown(model, hip = 0.48, knee = 0.26) {
  * torso down around them, blending over a short zone so the shoulder bends
  * instead of tearing. Works in the model's own space (y up, arms along x).
  */
-function lowerArms(model, degrees = 78) {
+function lowerArms(model, degrees = 78, elbowDeg = 0) {
   model.updateWorldMatrix(true, true);
   const inv = model.matrixWorld.clone().invert();
   const meshes = [];
@@ -184,6 +184,11 @@ function lowerArms(model, degrees = 78) {
   const rad = THREE.MathUtils.degToRad(degrees);
   const smooth = (e0, e1, x) => { const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
   const n = new V3(), q = new Q(), Z = new V3(0, 0, 1);
+  // optional elbow: the forearm turns forward (+z) about the elbow, halfway along the arm
+  const qe = new Q(), Y = new V3(0, 1, 0);
+  const reach = Math.max(maxX - cx, cx - minX);
+  const elbowD = (reach - shoulder) * 0.47, ezone = 0.035 * H;
+  const erad = THREE.MathUtils.degToRad(elbowDeg);
   for (const o of meshes) {
     const g = o.geometry;
     const m = inv.clone().multiply(o.matrixWorld), mi = m.clone().invert();
@@ -199,12 +204,19 @@ function lowerArms(model, degrees = 78) {
       const w = smooth(shoulder, shoulder + zone, ax);
       if (w <= 0) continue;
       const side = Math.sign(dx);
+      // elbow first, while the arm still lies along x
+      const we = erad ? smooth(elbowD - ezone, elbowD + ezone, ax - shoulder) : 0;
+      qe.setFromAxisAngle(Y, -side * erad * we);
+      if (we > 0) {
+        const elbow = new V3(cx + side * (shoulder + elbowD), armY, cz);
+        v.sub(elbow).applyQuaternion(qe).add(elbow);
+      }
       q.setFromAxisAngle(Z, -side * rad * w);
       const pivot = new V3(cx + side * shoulder, armY, v.z);
       v.sub(pivot).applyQuaternion(q).add(pivot).applyMatrix4(mi);
       p.setXYZ(k, v.x, v.y, v.z);
       if (nr) {
-        n.fromBufferAttribute(nr, k).applyMatrix3(rotM).applyQuaternion(q).applyMatrix3(rotMi).normalize();
+        n.fromBufferAttribute(nr, k).applyMatrix3(rotM).applyQuaternion(qe).applyQuaternion(q).applyMatrix3(rotMi).normalize();
         nr.setXYZ(k, n.x, n.y, n.z);
       }
     }
@@ -465,7 +477,7 @@ export class ModelCharacter {
       o.removeFromParent();
     }
     // T-posed exports: bring the arms down to the sides
-    if (e.tpose) lowerArms(model, typeof e.tpose === 'number' ? e.tpose : 78);
+    if (e.tpose) lowerArms(model, typeof e.tpose === 'number' ? e.tpose : 78, e.elbow || 0);
     let seat = null;
     if (pose === 'sit') seat = sitDown(model, e.hip || 0.48, e.knee || 0.26); // bend at hips and knees
     model.updateWorldMatrix(true, true);
@@ -496,7 +508,7 @@ export class ModelCharacter {
     const depth = size.z * s;
     this.static = {
       pose, h, baseY,
-      baseZ: pose === 'stand' ? 0.05 : 0,
+      baseZ: pose === 'stand' ? 0.05 : -(e.back || 0), // back: sit further from the table
       yaw0: THREE.MathUtils.degToRad(e.yaw || 0),
       head: new V3(0, headY, seat ? 0.06 : Math.min(depth * 0.35, 0.12)),
     };
