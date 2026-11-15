@@ -260,9 +260,16 @@ export class Game {
         loser.drinks++;
         const out = glass === loser.spiked;
         if (out) { loser.alive = false; loser.hand = []; }
-        this.broadcast({ t: 'drink', seat: loser.seat, glass, out });
+        // died: a random other living player comments on it (same speaker and line for everyone)
+        let quip = null;
+        if (out) {
+          const others = this.alive().filter((o) => o !== loser);
+          if (others.length) quip = { seat: others[rnd(others.length)].seat, line: rnd(1000) };
+        }
+        this.broadcast({ t: 'drink', seat: loser.seat, glass, out, quip });
         // safe: ~4 s drink animation + the survivor's voice line (up to ~3 s) before the next round
-        await this.sleep(out ? 7400 : 8400);
+        // out: the comment starts ~5.4 s in and lasts up to ~3 s
+        await this.sleep(out ? 9600 : 8400);
         return loser.alive ? loser.seat : this.nextSeat(loser.seat);
       }
 
