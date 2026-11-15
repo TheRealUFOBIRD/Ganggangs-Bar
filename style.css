@@ -300,6 +300,24 @@ body.in-game #scene { cursor: none; }
 .panel { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.03), 0 30px 80px rgba(0, 0, 0, 0.55); border-color: rgba(255, 255, 255, 0.1); }
 .round-chip, .chip-btn, .lock-hint, .picker, .bubble:not(.liar), .toast { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 30px rgba(0, 0, 0, 0.35); }
 .tag:not(.turn), #me-card .me { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); } /* no edge line on name tags */
+/* Name tags keep their glass on a layer behind the content instead of on the tag
+   itself: a blurring parent would stop the callout bubble inside it from blurring
+   the room (it could only blur the tag). */
+.tag, #me-card .me { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; isolation: isolate; }
+.tag::before, #me-card .me::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: var(--glass-sheen), var(--smoke);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  transition: background-color .25s;
+}
+.tag.turn { background-color: transparent; }
+.tag.turn::before { background-color: rgba(214, 168, 79, 0.16); }
+/* callouts: see-through frosted glass */
+.bubble:not(.liar) {
+  background: var(--glass-sheen), rgba(14, 10, 14, 0.42);
+  backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 30px rgba(0, 0, 0, 0.4);
+}
 .slot, .char { background: var(--glass-sheen), rgba(255, 255, 255, 0.035); }
 .slot.open { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .char.mine { background: var(--glass-sheen), color-mix(in srgb, var(--c) 18%, rgba(14, 10, 14, 0.4)); }
