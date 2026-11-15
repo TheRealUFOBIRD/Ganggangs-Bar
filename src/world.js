@@ -780,9 +780,6 @@ export class World {
           float h = clamp(vH, 0.0, 1.0);
           float facing = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2);
           float a = facing * smoothstep(0.0, 0.25, h) * pow(h, 1.6) * 0.085;
-          // Ultra: streaks of light through dusty air, drifting slowly
-          float streak = 0.55 + 0.45 * sin(vAng * 9.0 + sin(vAng * 3.0 + uTime * 0.15) * 2.0) * sin(vAng * 5.0 - uTime * 0.11);
-          a *= mix(1.0, streak * 1.9, uRays);
           gl_FragColor = vec4(uColor * a, 1.0);
         }`,
     });
@@ -790,6 +787,52 @@ export class World {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 1.5, 48, 1, true), shaftMat);
     shaft.position.y = 1.5; shaft.userData.noAO = true;
     this.scene.add(shaft);
+    this.shaft = shaft;
+
+    // Ultra: volumetric light. For each pixel of the cone the shader marches
+    // along the view ray through the lit, dusty air and adds up the scattered
+    // light: brightest under the bulb, falling off with distance, soft-edged,
+    // with slowly drifting 3D dust density. (Additive, so it can never darken.)
+    this.volumeMat = new THREE.ShaderMaterial({
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
+      uniforms: { uColor: { value: new THREE.Color(1.0, 0.78, 0.5) }, uTime: { value: 0 }, uStrength: { value: 0.42 } },
+      vertexShader: 'varying vec3 vW; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
+      fragmentShader: /* glsl */`
+        uniform vec3 uColor; uniform float uTime, uStrength; varying vec3 vW;
+        float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float noise(vec3 x) {
+          vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        void main() {
+          vec3 dir = normalize(vW - cameraPosition);
+          const int N = 28;
+          float stepL = 2.6 / float(N);
+          // jitter the start per pixel: no banding between the steps
+          vec3 p = vW + dir * stepL * hash(vec3(gl_FragCoord.xy, 0.0));
+          float acc = 0.0;
+          for (int i = 0; i < N; i++) {
+            float y = p.y;
+            if (y > 0.76 && y < 2.25) {
+              float rc = 0.12 + (2.25 - y) * 0.7533;          // cone radius at this height
+              float inside = smoothstep(0.0, 0.3, (rc - length(p.xz)) / rc);
+              if (inside > 0.0) {
+                vec3 d = p - vec3(0.0, 2.27, 0.0);
+                float fall = 1.0 / (1.0 + dot(d, d) * 1.6);   // weaker away from the bulb
+                vec3 q = p * 3.2 + vec3(0.0, -uTime * 0.06, uTime * 0.04);
+                float n = noise(q) * 0.65 + noise(q * 2.3 + 7.1) * 0.35;
+                acc += inside * fall * (0.3 + 1.2 * n * n) * smoothstep(0.76, 0.95, y) * stepL;
+              }
+            }
+            p += dir * stepL;
+          }
+          gl_FragColor = vec4(uColor * acc * uStrength, 1.0);
+        }`,
+    });
+    this.volume = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 1.5, 48, 1, true), this.volumeMat);
+    this.volume.position.y = 1.5; this.volume.userData.noAO = true; this.volume.visible = false;
+    this.scene.add(this.volume);
 
     // dust drifting through the light
     const N = 150, pos = new Float32Array(N * 3), seedA = new Float32Array(N); // fewer, finer specks
@@ -983,10 +1026,12 @@ export class World {
     if (this.quality === 'ultra') { onProgress(1); return; }
     for (const l of this.ultraLights) l.visible = true;
     const innerBase = this.lampInner.material; this.lampInner.material = this.lampInnerUltra;
+    this.volume.visible = true;
     await setUltraSurfaces(this.scene, true, this.renderer);
     try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers: compiled on first use */ }
     for (const l of this.ultraLights) l.visible = false;
     this.lampInner.material = innerBase;
+    this.volume.visible = false;
     await setUltraSurfaces(this.scene, false, this.renderer);
     onProgress(1);
   }
@@ -1003,7 +1048,8 @@ export class World {
     }
     for (const l of this.ultraLights) l.visible = ultra;
     this.scene.environmentIntensity = ultra ? 0.26 : 0.2;
-    this.shaftMat.uniforms.uRays.value = ultra ? 1 : 0;
+    this.shaft.visible = !ultra;
+    this.volume.visible = ultra;
     if (!this.lampInnerBase) this.lampInnerBase = this.lampInner.material;
     this.lampInner.material = ultra ? this.lampInnerUltra : this.lampInnerBase;
     // generated on first use (a second or two), then cached
@@ -1474,23 +1520,9 @@ export class World {
   update(dt) {
     const t = this.time += dt;
 
-    // Ultra: drifting beam streaks, and the god rays follow the lamp on screen
+    // Ultra: the dust in the volumetric light cone drifts
     this.shaftMat.uniforms.uTime.value = t;
-    const gr = this.post.godrays && this.post.godrays.uniforms;
-    if (gr) {
-      let on = 0;
-      if (this.quality === 'ultra') {
-        const bulb = this._bulb || (this._bulb = new V3());
-        bulb.set(0, 2.27, 0);
-        const inFront = bulb.clone().applyMatrix4(this.camera.matrixWorldInverse).z < 0;
-        bulb.project(this.camera);
-        const edge = Math.max(Math.abs(bulb.x), Math.abs(bulb.y));
-        on = inFront ? 1 - THREE.MathUtils.smoothstep(edge, 1.0, 1.7) : 0;
-        gr.uLight.value.set(bulb.x * 0.5 + 0.5, bulb.y * 0.5 + 0.5);
-        gr.uAspect.value = this.camera.aspect;
-      }
-      gr.uOn.value = lerp(gr.uOn.value, on, damp(8, dt));
-    }
+    if (this.volumeMat) this.volumeMat.uniforms.uTime.value = t;
 
     // hold right mouse button: zoom in a little (this.zooming is set by main.js)
     const zt = this.zoomT || 0, zGoal = this.zooming ? 1 : 0;

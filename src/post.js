@@ -83,32 +83,6 @@ export function createPost(renderer, scene, camera) {
       }`,
   }));
 
-  // Ultra: god rays. Bright pixels are smeared along rays from the table lamp's
-  // screen position (screen-space light scattering), fading with distance.
-  const godrays = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uLight: { value: new THREE.Vector2(0.5, 0.8) }, uOn: { value: 0 }, uAspect: { value: 1 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: /* glsl */`
-      uniform sampler2D tDiffuse; uniform vec2 uLight; uniform float uOn, uAspect; varying vec2 vUv;
-      void main(){
-        vec3 base = texture2D(tDiffuse, vUv).rgb;
-        if (uOn < 0.002) { gl_FragColor = vec4(base, 1.0); return; }
-        vec2 delta = (vUv - uLight) / 56.0;
-        vec2 uv = vUv; float decay = 1.0; vec3 acc = vec3(0.0);
-        for (int i = 0; i < 56; i++) {
-          uv -= delta;
-          vec3 s = texture2D(tDiffuse, uv).rgb;
-          float l = max(dot(s, vec3(0.2126, 0.7152, 0.0722)) - 1.15, 0.0);
-          acc += s * min(l, 4.0) * decay;
-          decay *= 0.95;
-        }
-        float dist = length((vUv - uLight) * vec2(uAspect, 1.0));
-        gl_FragColor = vec4(base + acc * 0.011 * uOn * exp(-dist * 2.6), 1.0);
-      }`,
-  });
-  godrays.enabled = false;
-  composer.addPass(godrays);
-
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.38, 0.6, 1.0);
   composer.addPass(bloom);
 
@@ -117,13 +91,12 @@ export function createPost(renderer, scene, camera) {
   composer.addPass(new OutputPass());
 
   return {
-    composer, gtao, bloom, lens, godrays,
+    composer, gtao, bloom, lens,
     uniforms: lens.uniforms,
     setSize(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); },
     /** 'low': no AO; 'high': AO; 'ultra': AO with more samples and a wider radius */
     setQuality(q) {
       gtao.enabled = q !== 'low';
-      godrays.enabled = q === 'ultra';
       // Ultra: a richer glow around lights and neon
       bloom.strength = q === 'ultra' ? 0.5 : 0.38; bloom.radius = q === 'ultra' ? 0.72 : 0.6; bloom.threshold = q === 'ultra' ? 0.9 : 1.0;
       if (q === 'ultra') {
