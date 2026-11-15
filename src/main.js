@@ -691,6 +691,9 @@ const handlers = {
       if (ev.seat === G.me) { G.hand = []; world.setMyHand([]); }
     } else {
       announce(`${who} ${ev.seat === G.me ? 'survive' : 'survives'}`, `${6 - G.drinks[ev.seat]} shots left`, 'good');
+      // "Haha I'm alive", from the drinker; same line on every screen (derived from round/seat/drinks)
+      const pick = Math.abs(Math.floor(Math.sin(G.roundNo * 7.31 + ev.seat * 19.17 + G.drinks[ev.seat] * 3.7) * 43758.5453));
+      sfx.survived(pick, voiceFrom(ev.seat));
       log(`${who} drank and stayed upright.`);
     }
     refreshTags();

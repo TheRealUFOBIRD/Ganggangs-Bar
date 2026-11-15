@@ -13,6 +13,8 @@ export const WRONG_LINES = [
   'man-fuck-this-shit', 'i-hate-this-game', 'next-time-you-are-dead', 'why-you-decieve-me-man',
   'wait-he-didnt-lie', 'man-this-is-fucked-up', 'well-i-better-dont-die', 'guess-im-not-a-besser-wisser',
 ];
+// Said by whoever drank a shot and survived (assets/sfx/survived/*.mp3).
+export const SURVIVED_LINES = ['damn-that-tastes-good', 'haha-im-alive', 'haha-im-to-good-at-this', 'i-will-never-die'];
 // Said by whoever just laid 3 cards at once, right after their claim (assets/sfx/three/*.mp3).
 export const THREE_LINES = [
   'aint-no-way', 'are-you-insane', 'crazy', 'man-you-better-call-him-out', 'now-thats-risky',
@@ -51,6 +53,7 @@ export class Sfx {
     const files = { liar: 'assets/sfx/liar.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
+    SURVIVED_LINES.forEach((f, i) => { files[`survived${i}`] = `assets/sfx/survived/${f}.mp3`; });
     THREE_LINES.forEach((f, i) => { files[`three${i}`] = `assets/sfx/three/${f}.mp3`; });
     // spoken claims: "1 King", "2 Queens", "3 Aces" ... (assets/sfx/claim/<count>-<rank>.mp3)
     for (const r of ['A', 'K', 'Q']) for (let n = 1; n <= 3; n++) files[`claim${n}${r}`] = `assets/sfx/claim/${n}-${r}.mp3`;
@@ -105,6 +108,12 @@ export class Sfx {
   table(rank) {
     if (!this.on || !this.ensure()) return;
     this.sample(`table${rank}`, VOICE * 1.8);
+  }
+
+  /** Relief line from whoever drank and survived. pos: their head (null = you). */
+  survived(index, pos = null) {
+    if (!this.on || !this.ensure()) return;
+    this.sample(`survived${index % SURVIVED_LINES.length}`, VOICE, pos);
   }
 
   /**
