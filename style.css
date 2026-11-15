@@ -745,3 +745,34 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 .mm .rules summary::-webkit-details-marker { display: none; }
 .mm .rules summary::before { content: ""; width: 0; height: 0; border-left: 11px solid var(--brass-hi); border-top: 7px solid transparent; border-bottom: 7px solid transparent; transition: transform .2s; }
 .mm .rules[open] summary::before { transform: rotate(90deg); }
+
+/* gold button: light streaks along the top and bottom edge, gleam, click flash */
+.mm-cta-wrap { position: relative; }
+.mm-cta-wrap::before, .mm-cta-wrap::after {
+  content: ""; position: absolute; left: 5%; right: 5%; height: 2px; z-index: 2; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 186, 74, 0.55) 22%, #fff5d6 50%, rgba(255, 186, 74, 0.55) 78%, transparent);
+  filter: drop-shadow(0 0 3px #ffd27a) drop-shadow(0 0 9px rgba(255, 170, 50, 0.85));
+  transform: scaleX(0.62); opacity: 0.7;
+  transition: transform .5s cubic-bezier(.2, .9, .3, 1), opacity .35s ease, filter .35s ease;
+}
+.mm-cta-wrap::before { top: -1px; }
+.mm-cta-wrap::after { bottom: -1px; }
+.mm-cta-wrap:hover::before, .mm-cta-wrap:hover::after { transform: scaleX(1.06); opacity: 1; }
+.mm-cta-wrap:active::before, .mm-cta-wrap:active::after {
+  transform: scaleX(1.22); opacity: 1; transition-duration: .08s;
+  filter: drop-shadow(0 0 5px #fff1c4) drop-shadow(0 0 18px rgba(255, 180, 60, 1));
+}
+/* the gleam: a soft diagonal light that sweeps across now and then, at once on hover */
+#menu .mm .mm-cta { overflow: hidden; }
+#menu .mm .mm-cta::before {
+  content: ""; position: absolute; top: -10%; bottom: -10%; width: 34%; left: -50%; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0), rgba(255, 248, 225, 0.42) 50%, rgba(255, 255, 255, 0));
+  transform: skewX(-20deg); animation: cta-gleam 5s ease-in-out 1.5s infinite;
+}
+#menu .mm .mm-cta:hover::before { animation: cta-gleam-now .85s ease-out; }
+@keyframes cta-gleam { 0%, 72% { left: -50%; } 100% { left: 130%; } }
+@keyframes cta-gleam-now { from { left: -50%; } to { left: 130%; } }
+/* click: a short flash */
+#menu .mm .mm-cta:active:not(:disabled) { filter: brightness(1.3); transition: filter .05s; }
+.mm-cta-wrap:has(.mm-cta:active) { filter: drop-shadow(0 0 22px rgba(255, 196, 90, 0.6)) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45)); }
+@media (prefers-reduced-motion: reduce) { #menu .mm .mm-cta::before { animation: none; display: none; } }
