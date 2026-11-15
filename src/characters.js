@@ -245,6 +245,25 @@ function lowerArms(model, degrees = 78, elbowDeg = 0, shoulderFrac = 0) {
 }
 const isLeft = (name) => /left|_l_/i.test(name);
 
+// Characters keep a matte look under the bar's strong lamps: glossy or metallic
+// exports otherwise shine and glow. Robots may stay a little more metallic.
+const ROBOTS = new Set(['terminator', 'repo', 'walle']);
+function matte(m, metalCap) {
+  if (!m || m.userData.matte || !('roughness' in m)) return;
+  m.userData.matte = true;
+  m.envMapIntensity = Math.min(m.envMapIntensity ?? 1, 0.55);
+  if ('specularIntensity' in m) m.specularIntensity = Math.min(m.specularIntensity, 0.45);
+  if ('clearcoat' in m) m.clearcoat = 0;
+  // clamp in the shader, so it also holds where roughness / metalness come from a texture
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = max(roughnessFactor, 0.72);')
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n\tmetalnessFactor = min(metalnessFactor, ${metalCap.toFixed(2)});`);
+  };
+  m.customProgramCacheKey = () => 'matte' + metalCap;
+  m.needsUpdate = true;
+}
+
 function findBone(root, re) {
   let hit = null;
   root.traverse((o) => { if (!hit && o.isBone && re.test(o.name)) hit = o; });
@@ -373,9 +392,11 @@ export class ModelCharacter {
       model.traverse((o) => { if (o.isMesh && this.entry.hide.includes(o.name)) drop.push(o); });
       drop.forEach((o) => o.removeFromParent());
     }
+    const metalCap = ROBOTS.has(this.entry.id) ? 0.6 : 0.3;
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      for (const m of [].concat(o.material)) matte(m, metalCap);
       const s = this.meshFix && this.meshFix[o.material.name];
       if (s) {
         const g = o.geometry;
