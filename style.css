@@ -659,3 +659,89 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
   100% { opacity: 0; width: 0; margin-left: 0; transform: translateY(-18px) rotate(calc(var(--r) + 20deg)) scale(0.6); }
 }
 .cards i.leave { animation-duration: .45s; }
+
+
+/* ----------------------------------------------------- main menu panel */
+/* Gold-framed glass: chamfered corners, a thin gold edge drawn as a ring along
+   the bevels, soft diagonal sheen. The blurred glass of the room stays. */
+#menu .menu-panel.mm {
+  width: min(480px, 100%); padding: 28px 32px 22px; border-radius: 0;
+  clip-path: polygon(24px 0, calc(100% - 24px) 0, 100% 24px, 100% calc(100% - 24px), calc(100% - 24px) 100%, 24px 100%, 0 calc(100% - 24px), 0 24px);
+  background:
+    linear-gradient(128deg, rgba(255, 214, 140, 0.08), rgba(255, 214, 140, 0) 28%, rgba(255, 214, 140, 0) 66%, rgba(255, 214, 140, 0.07) 72%, rgba(255, 214, 140, 0) 80%),
+    radial-gradient(120% 70% at 50% 0%, rgba(60, 90, 70, 0.18), transparent 60%),
+    rgba(17, 12, 9, 0.6);
+  backdrop-filter: blur(22px) saturate(1.35) brightness(0.8); -webkit-backdrop-filter: blur(22px) saturate(1.35) brightness(0.8);
+  box-shadow: none;
+}
+#menu .menu-panel.mm::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(160deg, #f3d58f, #9a7230 38%, #6e4f1e 55%, #c9a052 85%, #f3d58f);
+  clip-path: polygon(evenodd, 24px 0, calc(100% - 24px) 0, 100% 24px, 100% calc(100% - 24px), calc(100% - 24px) 100%, 24px 100%, 0 calc(100% - 24px), 0 24px, 24px 0, 23.34px 1.6px, 1.6px 23.34px, 1.6px calc(100% - 23.34px), 23.34px calc(100% - 1.6px), calc(100% - 23.34px) calc(100% - 1.6px), calc(100% - 1.6px) calc(100% - 23.34px), calc(100% - 1.6px) 23.34px, calc(100% - 23.34px) 1.6px, 23.34px 1.6px);
+}
+.mm .mm-ico { width: 22px; height: 22px; flex: none; }
+
+/* "Your name": icon, label, gold line with a diamond */
+.mm-head { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; color: var(--brass-hi); font: 700 15px var(--cond); letter-spacing: 0.34em; text-transform: uppercase; }
+.mm-head .mm-ico { width: 24px; height: 24px; color: var(--brass); }
+.mm-rule { flex: 1; height: 1px; position: relative; background: linear-gradient(90deg, rgba(214, 168, 79, 0.15), rgba(214, 168, 79, 0.75) 35%, rgba(214, 168, 79, 0.15)); }
+.mm-rule::after { content: ""; position: absolute; left: 30%; top: 50%; width: 7px; height: 7px; background: var(--brass-hi); transform: translate(-50%, -50%) rotate(45deg); }
+
+/* centred section titles with lines both sides and a diamond below */
+.mm-title { display: flex; align-items: center; gap: 18px; margin: 26px 0 22px; font: 700 15px var(--cond); letter-spacing: 0.36em; text-transform: uppercase; color: #e9dcc2; }
+.mm-title::before, .mm-title::after { content: ""; flex: 1; height: 1px; }
+.mm-title::before { background: linear-gradient(90deg, transparent, rgba(214, 168, 79, 0.7)); }
+.mm-title::after { background: linear-gradient(90deg, rgba(214, 168, 79, 0.7), transparent); }
+.mm-title span { position: relative; padding-left: 0.36em; }
+.mm-title span::after { content: ""; position: absolute; left: 50%; bottom: -15px; width: 7px; height: 7px; background: var(--brass-hi); transform: translateX(-50%) rotate(45deg); }
+
+/* fields: dark, rounded, with an icon */
+.mm-field { display: flex; align-items: center; gap: 16px; height: 54px; padding: 0 18px; border-radius: 12px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.42); }
+.mm-field:focus-within { box-shadow: inset 0 0 0 1px rgba(214, 168, 79, 0.55); }
+#menu .mm-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: 400 19px var(--sans, inherit); color: var(--cream); }
+#menu .mm-field input::placeholder { color: rgba(255, 255, 255, 0.4); }
+.mm > .mm-field { margin-bottom: 4px; }
+#menu .mm .code-input { height: 56px; border-radius: 12px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); font: 700 26px var(--cond) !important; letter-spacing: 0.7em; padding-left: 0.7em; color: var(--cream); }
+#menu .mm .code-input::placeholder { color: rgba(255, 255, 255, 0.35); }
+.mm .row { gap: 16px; margin-bottom: 14px; }
+
+/* gold switch */
+.mm .switch { gap: 14px; color: #f1e6cf; font: 700 15px var(--cond); letter-spacing: 0.14em; }
+.mm .switch i { width: 50px; height: 28px; border-radius: 28px; background: rgba(214, 168, 79, 0.22); box-shadow: inset 0 0 0 1px rgba(214, 168, 79, 0.55); }
+.mm .switch i::after { top: 4px; left: 4px; width: 20px; height: 20px; background: rgba(255, 255, 255, 0.5); }
+.mm .switch input:checked + i { background: rgba(214, 168, 79, 0.4); }
+.mm .switch input:checked + i::after { transform: translateX(22px); background: #f6e3b0; box-shadow: 0 0 10px rgba(246, 227, 176, 0.6); }
+
+/* big gold button: chamfered, glowing, gold rim */
+.mm-cta-wrap { margin: 6px 0 4px; filter: drop-shadow(0 0 14px rgba(232, 180, 80, 0.32)) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45)); }
+#menu .mm .mm-cta {
+  position: relative; width: 100%; height: 64px; border-radius: 0; clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.1) 0 14%, rgba(255, 255, 255, 0) 14% 74%, rgba(255, 255, 255, 0.08) 74% 80%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #c79a46, #94692a 52%, #6f4d1b);
+  color: #fff7e3; font: 700 24px var(--cond); letter-spacing: 0.28em; padding-left: 0.28em; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  backdrop-filter: none; -webkit-backdrop-filter: none; transition: filter .15s, transform .08s;
+}
+#menu .mm .mm-cta::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #ffe7a8, #d5a64d 50%, #ffe7a8); clip-path: polygon(evenodd, 16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px, 16px 0, 15.18px 2px, 2px 15.18px, 2px calc(100% - 15.18px), 15.18px calc(100% - 2px), calc(100% - 15.18px) calc(100% - 2px), calc(100% - 2px) calc(100% - 15.18px), calc(100% - 2px) 15.18px, calc(100% - 15.18px) 2px, 15.18px 2px); }
+#menu .mm .mm-cta:hover:not(:disabled) { filter: brightness(1.12); background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.12) 0 14%, rgba(255, 255, 255, 0) 14% 74%, rgba(255, 255, 255, 0.1) 74% 80%, rgba(255, 255, 255, 0) 80%),
+    linear-gradient(180deg, #d3a650, #9c6f2d 52%, #74511c); }
+#menu .mm .mm-cta:active:not(:disabled) { transform: translateY(1px); }
+
+/* dark Join / Enter button */
+#menu .mm .mm-join { height: 56px; min-width: 124px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #f6ecd8; font: 700 19px var(--cond); letter-spacing: 0.08em; }
+#menu .mm .mm-join:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+
+/* open tables, refresh, house rules */
+.mm .list-head { margin-top: 26px; padding-bottom: 12px; border-bottom: 1px solid rgba(214, 168, 79, 0.22); font: 700 14px var(--cond); letter-spacing: 0.34em; color: #e9dcc2; }
+.mm .mm-refresh { display: inline-flex; align-items: center; gap: 10px; color: var(--brass-hi); font: 700 14px var(--cond); letter-spacing: 0.14em; }
+.mm .mm-refresh .mm-ico { width: 20px; height: 20px; transition: transform .5s ease; }
+.mm .mm-refresh:hover { text-decoration: none; color: #ffe7a8; }
+.mm .mm-refresh:hover .mm-ico { transform: rotate(180deg); }
+.mm .lobby-list { margin: 12px 0 14px; }
+.mm .lobby-list .empty { font-size: 17px; color: rgba(246, 236, 216, 0.75); padding: 6px 2px; background: none; }
+.mm .rules { border-top: 1px solid rgba(214, 168, 79, 0.35); padding-top: 14px; margin-top: 4px; }
+.mm .rules summary { list-style: none; display: flex; align-items: center; gap: 14px; font: 700 15px var(--cond); letter-spacing: 0.32em; color: var(--brass-hi); }
+.mm .rules summary::-webkit-details-marker { display: none; }
+.mm .rules summary::before { content: ""; width: 0; height: 0; border-left: 11px solid var(--brass-hi); border-top: 7px solid transparent; border-bottom: 7px solid transparent; transition: transform .2s; }
+.mm .rules[open] summary::before { transform: rotate(90deg); }

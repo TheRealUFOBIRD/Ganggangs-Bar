@@ -22,35 +22,33 @@
       </header>
       <div class="press-start" id="press-start"><span>Press anything to start</span></div>
 
-      <div class="panel menu-panel">
-        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-        <label class="field">
-          <span>Your name</span>
-          <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Guest">
-        </label>
+      <!-- main menu: gold-framed glass panel (styles: "main menu panel" in style.css) -->
+      <div class="panel menu-panel mm">
+        <div class="mm-head"><svg class="mm-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.6" fill="currentColor"/><path d="M2.8 21.5c0-4.6 4.1-7.8 9.2-7.8s9.2 3.2 9.2 7.8z" fill="currentColor"/></svg><span>Your name</span><i class="mm-rule"></i></div>
+        <label class="mm-field"><svg class="mm-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.6" fill="currentColor"/><path d="M2.8 21.5c0-4.6 4.1-7.8 9.2-7.8s9.2 3.2 9.2 7.8z" fill="currentColor"/></svg><input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Guest" aria-label="Your name"></label>
 
-        <div class="section-title"><span>Open a table</span></div>
+        <div class="mm-title"><span>Open a table</span></div>
         <div class="row">
-          <input id="create-pw" class="grow" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Password (optional)" aria-label="Lobby password, optional">
+          <label class="mm-field grow"><svg class="mm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 10.5V7.4a4.8 4.8 0 0 1 9.6 0v3.1" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4.2" y="10.2" width="15.6" height="12" rx="2.4" fill="currentColor"/><circle cx="12" cy="15.4" r="1.7" fill="#17110d"/><rect x="11.2" y="15.6" width="1.6" height="3.4" rx="0.8" fill="#17110d"/></svg><input id="create-pw" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Password (optional)" aria-label="Lobby password, optional"></label>
           <label class="switch" title="Public tables show up in everyone's list">
             <input type="checkbox" id="create-public" checked><i></i><span>Public</span>
           </label>
         </div>
-        <button id="btn-create" class="btn primary wide">Open a table</button>
+        <div class="mm-cta-wrap"><button id="btn-create" class="btn primary wide mm-cta">Open a table</button></div>
 
-        <div class="section-title"><span>Or sit down at one</span></div>
+        <div class="mm-title"><span>Or sit down at one</span></div>
         <div class="row">
           <input id="code" class="code-input grow" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Lobby code">
-          <button id="btn-join" class="btn">Join</button>
+          <button id="btn-join" class="btn mm-join">Join</button>
         </div>
         <div class="row hidden" id="pw-row">
-          <input id="join-pw" class="grow" maxlength="32" autocomplete="off" spellcheck="false" placeholder="This table has a password" aria-label="Lobby password">
-          <button id="btn-join-pw" class="btn primary">Enter</button>
+          <label class="mm-field grow"><svg class="mm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 10.5V7.4a4.8 4.8 0 0 1 9.6 0v3.1" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4.2" y="10.2" width="15.6" height="12" rx="2.4" fill="currentColor"/><circle cx="12" cy="15.4" r="1.7" fill="#17110d"/><rect x="11.2" y="15.6" width="1.6" height="3.4" rx="0.8" fill="#17110d"/></svg><input id="join-pw" maxlength="32" autocomplete="off" spellcheck="false" placeholder="This table has a password" aria-label="Lobby password"></label>
+          <button id="btn-join-pw" class="btn mm-join">Enter</button>
         </div>
 
         <div class="list-head">
           <span>Open tables</span>
-          <button id="btn-refresh" class="link">Refresh</button>
+          <button id="btn-refresh" class="link mm-refresh"><svg class="mm-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19.6 10.2A7.8 7.8 0 0 0 5.7 7.2L4.2 9"/><path d="M4.2 4.6V9h4.4"/><path d="M4.4 13.8a7.8 7.8 0 0 0 13.9 3l1.5-1.8"/><path d="M19.8 19.4V15h-4.4"/></svg><span>Refresh</span></button>
         </div>
         <ul id="lobby-list" class="lobby-list"><li class="empty">Looking for tables&hellip;</li></ul>
 
