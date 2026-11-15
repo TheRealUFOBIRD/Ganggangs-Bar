@@ -10,6 +10,7 @@ Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots c
 - Instead of playing, you may call the previous player a **liar**. The cards are flipped.
 - If everyone else is out of cards, you must call liar (you have 15 seconds; then the game calls it for you).
 - Whoever was wrong picks one of their 6 shots on the table and drinks it. One of the six is spiked: drink it and you fall off your stool. You're out.
+- Whoever was right starts the next round: the caller if the liar was caught, the accused if they told the truth.
 - The last player still sitting wins.
 
 ## Controls
@@ -28,7 +29,7 @@ Every player sits on their own chair; where you look is sent to the others, so y
 
 ## Lobbies
 
-Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character by its profile picture (16 to choose from, listed in `src/roster.js`); the host can add or remove bots and starts the game.
+Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character by its profile picture (15 to choose from, listed in `src/roster.js`); the host can add or remove bots and starts the game.
 
 ### Adding a character
 

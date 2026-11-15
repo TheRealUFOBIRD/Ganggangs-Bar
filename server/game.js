@@ -288,7 +288,9 @@ export class Game {
         // safe: ~4 s drink animation + the survivor's voice line (up to ~3 s) before the next round
         // out: the comment starts ~5.4 s in and lasts up to ~3 s
         await this.sleep(out ? 9600 : 8400);
-        return loser.alive ? loser.seat : this.nextSeat(loser.seat);
+        // whoever was right starts the next round: the caller if the liar was caught,
+        // the accused if they told the truth (the winner of the call never drank, so is alive)
+        return truth ? target.seat : p.seat;
       }
 
       const idx = action.idx.sort((a, b) => b - a);
