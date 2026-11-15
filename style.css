@@ -624,3 +624,26 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 /* loading bar: thicker, rounded */
 .loader-track { height: 6px; border-radius: 3px; }
 .loader-track i { border-radius: 3px; }
+
+/* ---------------------------------------------- animated name tag symbols */
+.cards i { --r: calc((var(--k, 0) - 2) * 6deg); transform: rotate(var(--r)); transform-origin: 50% 100%; }
+.cards i.face { --r: 0deg; }
+.cards i.enter { animation: tag-card-in .42s cubic-bezier(.2, 1.4, .4, 1) both; }
+.cards i.leave { animation: tag-card-out .4s ease-in forwards; pointer-events: none; }
+@keyframes tag-card-in {
+  from { opacity: 0; transform: translateY(-14px) rotate(calc(var(--r) - 25deg)) scale(0.5); }
+  to { opacity: 1; transform: rotate(var(--r)); }
+}
+@keyframes tag-card-out {
+  from { opacity: 1; transform: rotate(var(--r)); }
+  to { opacity: 0; transform: translateY(-18px) rotate(calc(var(--r) + 20deg)) scale(0.6); }
+}
+.shots i { transform-origin: 50% 90%; transition: background .45s ease, opacity .45s ease; }
+.shots i.drain { animation: tag-shot-drain .65s ease-in-out both; }
+@keyframes tag-shot-drain {
+  0% { transform: none; }
+  25% { transform: translateY(-5px) rotate(-12deg) scale(1.15); }
+  60% { transform: translateY(-4px) rotate(-75deg) scale(1.1); background: rgba(255, 255, 255, 0.35); }
+  100% { transform: none; background: rgba(255, 255, 255, 0.15); }
+}
+@media (prefers-reduced-motion: reduce) { .cards i.enter, .cards i.leave, .shots i.drain { animation: none; } }

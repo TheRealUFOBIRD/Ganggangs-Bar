@@ -316,19 +316,40 @@ function refreshTags() {
     const cards = tag.querySelector('.cards');
     const n = G.alive[seat] ? G.counts[seat] : 0;
     const faces = !G.alive[G.me] && G.spy && G.alive[seat] ? (G.spy[seat] || []) : null;
-    const key = faces ? 'f' + faces.join('') : 'b' + n;
-    if (cards.dataset.key !== key) {
-      cards.dataset.key = key;
+    // animated: new cards slide in one after another, played ones lift off and fade
+    const mode = faces ? 'f' + faces.join('') : 'b';
+    if (cards.dataset.mode !== mode) {
+      cards.dataset.mode = mode;
       cards.replaceChildren();
-      if (faces) for (const r of faces) {
-        const f = el('i', 'face'); f.textContent = r; f.style.color = RANK_INFO[r].color; cards.append(f);
-      } else for (let i = 0; i < n; i++) cards.append(el('i'));
+      const list = faces || Array(n).fill(null);
+      list.forEach((r, i) => {
+        const f = el('i', r ? 'face enter' : 'enter');
+        if (r) { f.textContent = r; f.style.color = RANK_INFO[r].color; }
+        f.style.animationDelay = `${i * 70}ms`;
+        cards.append(f);
+      });
+    } else if (!faces) {
+      const live = [...cards.children].filter((c) => !c.classList.contains('leave'));
+      for (let i = live.length; i < n; i++) {
+        const f = el('i', 'enter'); f.style.animationDelay = `${(i - live.length) * 70}ms`; cards.append(f);
+      }
+      for (const c of live.slice(n)) {
+        c.classList.remove('enter'); c.classList.add('leave');
+        setTimeout(() => c.remove(), 450);
+      }
     }
     cards.classList.toggle('spy', !!faces);
     cards.setAttribute('aria-label', faces ? faces.join(' ') : `${n} cards`);
+    // shots: built once; a glass that was just drunk tips over and empties
     const shots = tag.querySelector('.shots');
-    shots.replaceChildren();
-    for (let i = 0; i < 6; i++) shots.append(el('i', G.gone[seat].has(i) ? 'gone' : ''));
+    if (shots.childElementCount !== 6) for (let i = 0; i < 6; i++) shots.append(el('i', G.gone[seat].has(i) ? 'gone' : ''));
+    [...shots.children].forEach((g, i) => {
+      const gone = G.gone[seat].has(i);
+      if (gone && !g.classList.contains('gone')) {
+        g.classList.add('drain');
+        setTimeout(() => { g.classList.remove('drain'); g.classList.add('gone'); }, 650);
+      } else if (!gone) g.classList.remove('gone', 'drain');
+    });
   });
 }
 
