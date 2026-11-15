@@ -660,7 +660,7 @@ export class World {
       spotU(0xffd2a0, 2.2, 2.2, 1.1, 1, [0, 2.36, 0], [0, 3.3, 0], false),
       // pool table lamp and a down-light on the bar and bottle shelf, with shadows
       spotU(0xfff0d0, 9, 3.2, 0.95, 0.65, [3.2, 1.55, 0.25], [3.2, 0, 0.25], true),
-      spotU(0xffb070, 7, 4.2, 0.85, 0.8, [0, 3.05, -2.4], [0, 0.9, -3.0], true),
+      spotU(0xffb070, 7, 4.2, 0.55, 0.8, [0, 3.05, -2.75], [0, 1.1, -3.3], true), // narrow: the bar only, not the table
     ];
   }
 
@@ -1052,7 +1052,7 @@ export class World {
       if (this.spot.shadow.map) { this.spot.shadow.map.dispose(); this.spot.shadow.map = null; }
     }
     for (const l of this.ultraLights) l.visible = ultra;
-    this.scene.environmentIntensity = ultra ? 0.26 : 0.2;
+    this.scene.environmentIntensity = 0.2; // (stronger in Ultra made the table rim glare)
     this.shaft.visible = !ultra;
     this.volume.visible = ultra;
     if (!this.lampInnerBase) this.lampInnerBase = this.lampInner.material;
@@ -1559,7 +1559,7 @@ export class World {
     this.ringMat.uniforms.uTime.value = t;
     this.post.uniforms.uTime.value = t;
     this.spot.color.copy(this.lampTint);
-    this.spot.intensity = 15 * (1 + Math.sin(t * 13) * 0.006);
+    this.spot.intensity = (this.quality === 'ultra' ? 11.5 : 15) * (1 + Math.sin(t * 13) * 0.006); // Ultra adds light from elsewhere: a dimmer table lamp keeps the table from blowing out
     // candle flicker
     const fl = 0.85 + Math.sin(t * 17) * 0.06 + Math.sin(t * 5.3) * 0.08;
     this.flame.scale.set(0.8, 1.6 * fl, 0.8);
