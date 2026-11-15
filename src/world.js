@@ -697,8 +697,12 @@ export class World {
       fragmentShader: /* glsl */`
         uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying float vH;
         void main(){
-          float facing = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
-          float a = facing * smoothstep(0.0, 0.25, vH) * pow(vH, 1.6) * 0.085;
+          // clamp: with MSAA the edge samples see vH slightly below 0, and pow() of a
+          // negative number is NaN, which the post chain turned into a black dotted
+          // ring (the beam's bottom rim, around the table at chest height)
+          float h = clamp(vH, 0.0, 1.0);
+          float facing = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2);
+          float a = facing * smoothstep(0.0, 0.25, h) * pow(h, 1.6) * 0.085;
           gl_FragColor = vec4(uColor * a, 1.0);
         }`,
     });
