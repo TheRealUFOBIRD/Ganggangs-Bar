@@ -23,7 +23,7 @@ const EYE_HEIGHT = 1.34; // first-person eye height, the same whoever you play
 // first person, in character space: where your face-up cards float (low, just
 // above the table edge, so you look down to check them), and where your
 // invisible left hand sits behind them
-const FAN_SPOT = new V3(0.0, 0.9, 0.36);
+const FAN_SPOT = new V3(0.0, 0.78, 0.3); // lower and closer, so the shots on the table stay visible
 const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
