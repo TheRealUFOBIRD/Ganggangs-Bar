@@ -355,7 +355,7 @@ function refreshActions() {
     const me = !!(G.ready && G.ready[G.me]);
     const n = G.ready ? G.ready.filter(Boolean).length : 0;
     $('btn-ready').disabled = me;
-    $('ready-label').textContent = me ? 'Ready ✓' : "I'm ready";
+    $('ready-label').textContent = me ? 'Ready ✓' : 'Ready up';
     $('ready-pop').classList.toggle('done', me);
     $('ready-count').textContent = me ? `Waiting for the others · ${n} of ${G.ready.length} ready` : `${n} of ${G.ready.length} ready`;
   }
