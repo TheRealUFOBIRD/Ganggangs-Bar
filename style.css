@@ -229,11 +229,11 @@ body.in-game #scene { cursor: none; }
   position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translate(-50%, 6px) scale(0.9); opacity: 0; white-space: nowrap;
   /* modern and flat: bold condensed caps on a dark plate, easy to read at a glance */
   background: rgba(14, 10, 12, 0.92); color: #fff; font: 700 28px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase;
-  padding: 10px 18px 11px; border-radius: 8px; border-bottom: 3px solid var(--c, var(--brass));
+  padding: 10px 18px 11px; border-radius: 8px; border: 0;
   transition: all .18s; pointer-events: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
 }
 .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-.bubble.liar { background: var(--red); border-bottom-color: #fff; color: #fff; font-size: 36px; letter-spacing: 0.1em; padding: 10px 22px 12px; }
+.bubble.liar { background: var(--red); color: #fff; font-size: 36px; letter-spacing: 0.1em; padding: 10px 22px 12px; }
 
 #announce {
   position: absolute; top: 15%; left: 50%; transform: translate(-50%, -8px); text-align: center; opacity: 0;
