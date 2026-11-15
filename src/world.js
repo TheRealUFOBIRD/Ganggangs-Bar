@@ -415,19 +415,58 @@ export class World {
     const signSide = std({ color: 0x1f6b3a, emissive: 0x2fbf6a, emissiveIntensity: 0.35, roughness: 0.5 });
     add(new THREE.BoxGeometry(0.5, 0.18, 0.06), [signSide, signSide, signSide, signSide, signText, signSide], 0, 2.56, 0.03, door);
     this.scene.add(door);
-    // coat rack
+    // coat rack: a turned wooden stand on three curved legs with six curved
+    // hooks; a wool coat with collar, belt and buttons, a fedora and a scarf
     const rack = new THREE.Group(); rack.position.set(-2.4, 0, 3.05);
-    add(new THREE.CylinderGeometry(0.025, 0.03, 1.8, 10), darkWood, 0, 0.9, 0, rack);
-    add(new THREE.CylinderGeometry(0.2, 0.22, 0.04, 20), darkWood, 0, 0.02, 0, rack);
-    for (let i = 0; i < 4; i++) {
-      const hook = add(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), brass, Math.cos(i * 1.57) * 0.06, 1.72, Math.sin(i * 1.57) * 0.06, rack);
-      hook.rotation.set(Math.sin(i * 1.57) * 0.9, 0, -Math.cos(i * 1.57) * 0.9);
+    const rackWood = std({ map: T.woodTexture('#4a2a16', '#140804', 3, [1, 3]), roughness: 0.45, envMapIntensity: 0.5 });
+    const pole = [[0, 0.12], [0.03, 0.12], [0.034, 0.16], [0.024, 0.2], [0.022, 1.5], [0.03, 1.56], [0.022, 1.62], [0.024, 1.74], [0.034, 1.78], [0.016, 1.8], [0, 1.8]].map(([r, y]) => new THREE.Vector2(r, y));
+    add(new THREE.LatheGeometry(pole, 18), rackWood, 0, 0, 0, rack).castShadow = true;
+    add(new THREE.SphereGeometry(0.035, 16, 12), rackWood, 0, 1.83, 0, rack).castShadow = true;
+    const curve = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    // three curved legs
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3 + 0.4, ca = Math.cos(a), sa = Math.sin(a);
+      const leg = new THREE.Mesh(new THREE.TubeGeometry(curve([[0, 0.24, 0], [ca * 0.1, 0.12, sa * 0.1], [ca * 0.22, 0.03, sa * 0.22], [ca * 0.27, 0.012, sa * 0.27]]), 16, 0.016, 8), rackWood);
+      leg.castShadow = true; rack.add(leg);
+      add(new THREE.SphereGeometry(0.018, 10, 8), brass, ca * 0.27, 0.014, sa * 0.27, rack);
     }
-    const hatMat = std({ color: 0x1d1a1a, roughness: 0.7 });
-    add(new THREE.CylinderGeometry(0.09, 0.1, 0.1, 18), hatMat, 0.08, 1.86, 0, rack);
-    add(new THREE.CylinderGeometry(0.16, 0.16, 0.01, 22), hatMat, 0.08, 1.81, 0, rack);
-    const coat = add(new THREE.CylinderGeometry(0.06, 0.2, 0.95, 14, 1, true), std({ color: 0x4a3b2c, roughness: 0.85, side: THREE.DoubleSide }), -0.09, 1.2, 0.03, rack);
-    coat.rotation.z = 0.08;
+    // six curved hooks with brass ball ends
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+      const y = i % 2 ? 1.62 : 1.7;
+      const hook = new THREE.Mesh(new THREE.TubeGeometry(curve([[0, y - 0.04, 0], [ca * 0.07, y, sa * 0.07], [ca * 0.13, y + 0.02, sa * 0.13], [ca * 0.16, y + 0.07, sa * 0.16]]), 12, 0.009, 8), rackWood);
+      hook.castShadow = true; rack.add(hook);
+      add(new THREE.SphereGeometry(0.014, 10, 8), brass, ca * 0.16, y + 0.075, sa * 0.16, rack);
+    }
+    // the coat: shoulders hanging from a hook, widening to the hem, collar, belt, buttons
+    const coatMat = std({ map: T.woolTexture('#9a7346'), roughness: 0.92, side: THREE.DoubleSide });
+    // narrow at the hook, square shoulders, a waist, flaring to the hem
+    const coatProfile = [[0.015, 0.0], [0.05, -0.012], [0.17, -0.045], [0.2, -0.085], [0.19, -0.2], [0.155, -0.42], [0.17, -0.6], [0.21, -0.88], [0.23, -0.98], [0.232, -1.0]].map(([r, y]) => new THREE.Vector2(r, y));
+    const coat = new THREE.Mesh(new THREE.LatheGeometry(coatProfile, 28), coatMat);
+    coat.scale.set(1, 1, 0.5); coat.position.set(0.12, 1.66, -0.06); coat.rotation.set(0, 0.5, 0.05);
+    coat.castShadow = true; coat.receiveShadow = true; rack.add(coat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.025, 8, 20), coatMat);
+    collar.rotation.set(Math.PI / 2, 0, 0); collar.scale.set(1, 0.55, 1); collar.position.set(0.12, 1.635, -0.06); rack.add(collar);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.158, 0.045, 28, 1, true), std({ color: 0x3a2618, roughness: 0.8, side: THREE.DoubleSide }));
+    belt.scale.set(1.02, 1, 0.52); belt.position.set(0.12, 1.24, -0.06); belt.rotation.y = 0.5; rack.add(belt);
+    for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.009, 8, 6), std({ color: 0x1a1410, roughness: 0.4 }), 0.12 + Math.sin(0.5) * 0.095 + 0.02, 1.48 - i * 0.12, -0.06 + Math.cos(0.5) * 0.095, rack);
+    // fedora on the top hook: pinched crown, brim with a slight curl, band
+    // (hangs on the hook facing the room, where it can be seen)
+    const hat = new THREE.Group(); hat.position.set(-0.075, 1.745, -0.14); hat.rotation.set(-0.35, 0.4, 0.2);
+    const felt = std({ color: 0x1f1b1a, roughness: 0.85 });
+    const crown = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.12], [0.05, 0.118], [0.078, 0.1], [0.086, 0.04], [0.09, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 24), felt);
+    crown.scale.set(1, 1, 0.85); hat.add(crown);
+    const brim = new THREE.Mesh(new THREE.LatheGeometry([[0.088, 0.002], [0.14, 0.0], [0.165, 0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 28), std({ color: 0x1f1b1a, roughness: 0.85, side: THREE.DoubleSide }));
+    hat.add(brim);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0885, 0.0905, 0.022, 24, 1, true), std({ color: 0x6a1a20, roughness: 0.6 }));
+    band.position.y = 0.014; band.scale.set(1, 1, 0.85); hat.add(band);
+    hat.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    rack.add(hat);
+    // a striped knitted scarf draped over another hook
+    const sa2 = Math.PI * 4 / 3;
+    const hx = Math.cos(sa2) * 0.15, hz = Math.sin(sa2) * 0.15;
+    const scarf = new THREE.Mesh(new THREE.TubeGeometry(curve([[hx - 0.05, 1.0, hz - 0.02], [hx - 0.04, 1.4, hz - 0.01], [hx, 1.7, hz], [hx + 0.05, 1.45, hz + 0.02], [hx + 0.06, 1.1, hz + 0.03]]), 40, 0.028, 10), std({ map: T.scarfTexture(), roughness: 0.95 }));
+    scarf.scale.set(1, 1, 0.6); scarf.castShadow = true; rack.add(scarf);
     this.scene.add(rack);
     // neon OPEN sign
     this.neonPlane(T.neonWord('OFFEN', '#ff3048'), 0.9, 0.28, -3.3, 2.15, 3.37, Math.PI);

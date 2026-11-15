@@ -602,6 +602,33 @@ export function poolBallTexture(n) {
   return tex(c);
 }
 
+/** Herringbone wool for the coat: zig-zag twill columns, fine fibre noise. */
+export function woolTexture(base) {
+  const [c, g] = mk(256, 256);
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  const col = 16;
+  for (let x = 0; x < 256; x += col) {
+    const dir = (x / col) % 2 ? 1 : -1;
+    for (let y = -col; y < 256 + col; y += 4) {
+      g.strokeStyle = (y / 4) % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.16)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + col, y + dir * col * 0.6); g.stroke();
+    }
+  }
+  grain(g, 256, 256, 9000, 0.05);
+  return tex(c, [3, 3]);
+}
+
+/** A knitted scarf: wide colour stripes and a knit rib. */
+export function scarfTexture() {
+  const [c, g] = mk(64, 256);
+  const cols = ['#8a1c24', '#e9dcc0', '#8a1c24', '#22324a'];
+  for (let i = 0; i < 16; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(0, i * 16, 64, 16); }
+  for (let x = 0; x < 64; x += 4) { g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(x, 0, 1, 256); }
+  grain(g, 64, 256, 1500, 0.06);
+  return tex(c, [1, 2]);
+}
+
 /** Small folded drinks card for the booth table. */
 export function menuCardTexture() {
   const [c, g] = mk(192, 256);
