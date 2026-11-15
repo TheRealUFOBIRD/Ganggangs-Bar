@@ -122,7 +122,11 @@ function sitDown(model, hip = 0.48, knee = 0.26) {
   const kneeFull = new V3(0, kneeY, b.cz).sub(hipPivot).applyAxisAngle(new V3(1, 0, 0), -Math.PI / 2).add(hipPivot);
   const X = new V3(1, 0, 0);
   deform(model, meshes, inv, (v, n) => {
-    if (v.y > hipY + zone || Math.abs(v.x - b.cx) > hipHalf * 1.08) return false;
+    if (v.y > hipY + zone) return false;
+    // the width limit keeps hanging arms out; arms never reach below the knee, so
+    // flared trouser legs down there (wider than the hips) must bend too, or they
+    // stay standing and stretch a sheet from the knee to the floor
+    if (v.y > kneeY + zone && Math.abs(v.x - b.cx) > hipHalf * 1.08) return false;
     const wHip = smooth01(hipY + zone, hipY - zone, v.y);
     const wKnee = smooth01(kneeY + zone, kneeY - zone, v.y);
     if (wHip <= 0) return false;
