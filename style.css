@@ -577,3 +577,12 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 /* last one holding cards: LIAR is the only move, so the button pulses */
 .btn.liar.must { animation: liar-pulse 1s ease-in-out infinite; background: rgba(255, 77, 94, 0.55); color: #fff; }
 @keyframes liar-pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 77, 94, 0.25), 0 0 28px rgba(255, 77, 94, 0.6); transform: scale(1.04); } }
+
+/* name tags: bigger shot glasses and covered cards (were 6x10 and 10x14 px) */
+.tag-meta { gap: 16px; margin-top: 7px; }
+.shots { gap: 5px; }
+.shots i, #me-card .me .shots i { width: 11px; height: 18px; }
+.cards { height: 28px; }
+.cards i:not(.face), #me-card .me .cards i:not(.face) { width: 18px; height: 25px; margin-left: -5px; border-radius: 3px; }
+.cards i:not(.face):first-child { margin-left: 0; }
+#me-card .me .cards { height: 28px; }
