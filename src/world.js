@@ -430,7 +430,8 @@ export class World {
     add(new THREE.SphereGeometry(0.022, 12, 10), std({ color: 0xa3182e, roughness: 0.3 }), -0.15, 1.37, 0.38, arc);
     [[0.05, 0xff3d81], [0.13, 0xffd24a], [0.21, 0x2ff3e0]].forEach(([x, c]) => add(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 14), this.glow(c, 1.4), x, 1.31, 0.39, arc));
     // side stripes
-    for (const x of [-0.335, 0.335]) add(new THREE.BoxGeometry(0.005, 1.8, 0.02), this.glow(0xff3d81, 1.6), x, 0.95, 0.34, arc).userData.noAO = true;
+    // neon strips up the cabinet sides, ending under the control panel (its underside is at 1.23)
+    for (const x of [-0.335, 0.335]) add(new THREE.BoxGeometry(0.005, 1.18, 0.02), this.glow(0xff3d81, 1.6), x, 0.64, 0.34, arc).userData.noAO = true;
     this.scene.add(arc);
     // barrel table with two stools in the corner by the bar
     const barrel = new THREE.Group(); barrel.position.set(-3.7, 0, -2.3);
