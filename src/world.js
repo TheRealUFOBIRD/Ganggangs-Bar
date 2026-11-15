@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { setUltraSurfaces, prepareUltraSurfaces } from './ultra.js';
 import * as T from './textures.js';
 import { tween, wait, ease, lerp } from './tween.js';
@@ -487,26 +488,68 @@ export class World {
     });
     this.scene.add(clock);
 
-    // booth with a candle-lit table
+    // booth: a classic bar bench (wooden plinth and end panels, piped leather
+    // seat, vertically channelled backrest, cap rail) and a bistro table with a
+    // candle, two pints on coasters and a drinks card. Local -z is the wall.
+    // Wood and leather are tagged, so Ultra adds their PBR maps.
     const booth = new THREE.Group(); booth.position.set(2.7, 0, 3.0); booth.rotation.y = Math.PI;
-    add(new THREE.BoxGeometry(1.9, 0.42, 0.55), oxblood, 0, 0.21, 0, booth).castShadow = true;
-    add(new THREE.BoxGeometry(1.9, 0.75, 0.16), oxblood, 0, 0.78, -0.24, booth).castShadow = true;
-    for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.012, 8, 6), brass, -0.8 + i * 0.32, 0.95, -0.155, booth);
-    add(new THREE.BoxGeometry(1.95, 0.06, 0.6), darkWood, 0, 0.03, 0, booth);
+    const boothWood = std({ map: T.woodTexture('#4a2a18', '#160a05', 4, [2, 1]), roughness: 0.5, envMapIntensity: 0.5 });
+    const leatherSeat = std({ map: T.leatherTexture('#5a1626'), roughness: 0.5 });
+    const piping = std({ color: 0x2a0a10, roughness: 0.55 });
+    const bx = (w, h, d, mat, x, y, z, parent = booth) => { const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent); m.castShadow = true; return m; };
+    const rbox = (w, h, d, r, mat, x, y, z, parent = booth) => {
+      const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat); m.position.set(x, y, z);
+      m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    };
+    // plinth with a dark toe kick, seat cushion with piping
+    bx(1.86, 0.3, 0.5, boothWood, 0, 0.18, -0.01);
+    bx(1.84, 0.06, 0.46, std({ color: 0x0c0705, roughness: 1 }), 0, 0.03, -0.03);
+    rbox(1.86, 0.13, 0.54, 0.045, leatherSeat, 0, 0.395, 0.0);
+    const pipe = add(new THREE.CylinderGeometry(0.009, 0.009, 1.8, 10), piping, 0, 0.395, 0.272, booth); pipe.rotation.z = Math.PI / 2;
+    // backrest: six padded vertical channels leaning back a little, back panel behind
+    bx(1.9, 0.74, 0.06, boothWood, 0, 0.82, -0.29);
+    for (let i = 0; i < 6; i++) {
+      const ch = rbox(0.296, 0.62, 0.13, 0.055, leatherSeat, -0.775 + i * 0.31, 0.79, -0.2);
+      ch.rotation.x = -0.1;
+    }
+    // end panels with a rounded cap, and a cap rail along the top
+    for (const ex of [-0.965, 0.965]) {
+      bx(0.05, 0.98, 0.6, boothWood, ex, 0.49, -0.02);
+      rbox(0.07, 0.04, 0.62, 0.015, boothWood, ex, 0.995, -0.02);
+    }
+    rbox(1.98, 0.04, 0.16, 0.015, boothWood, 0, 1.2, -0.27);
+
+    // bistro table: rounded walnut top with an apron, turned iron column, cross foot
     const tbl = new THREE.Group(); tbl.position.set(0, 0, 0.62);
-    add(new THREE.BoxGeometry(1.1, 0.04, 0.55), darkWood, 0, 0.74, 0, tbl).castShadow = true;
-    add(new THREE.CylinderGeometry(0.04, 0.05, 0.72, 12), blackMetal, 0, 0.36, 0, tbl);
-    add(new THREE.CylinderGeometry(0.25, 0.27, 0.03, 24), blackMetal, 0, 0.015, 0, tbl);
-    // candle in a red glass
-    add(new THREE.CylinderGeometry(0.035, 0.03, 0.08, 16), new THREE.MeshPhysicalMaterial({ color: 0xb3242e, roughness: 0.1, transparent: true, opacity: 0.6 }), -0.2, 0.8, 0, tbl);
-    this.flame = add(new THREE.SphereGeometry(0.012, 10, 8), this.glow(0xffb347, 4), -0.2, 0.83, 0, tbl);
+    const TT = 0.77;                                    // table top surface height
+    rbox(1.1, 0.045, 0.6, 0.016, boothWood, 0, TT - 0.0225, 0, tbl);
+    bx(0.98, 0.06, 0.48, std({ map: T.woodTexture('#2c180e', '#0d0603', 3, [1, 1]), roughness: 0.6 }), 0, TT - 0.075, 0, tbl);
+    const col = new THREE.Mesh(new THREE.LatheGeometry([[0.0, 0.0], [0.06, 0.0], [0.06, 0.025], [0.04, 0.05], [0.032, 0.1], [0.026, 0.55], [0.034, 0.62], [0.06, 0.66], [0.06, 0.68], [0, 0.68]].map(([r, y]) => new THREE.Vector2(r, y)), 20), blackMetal);
+    col.castShadow = true; tbl.add(col);
+    for (const ry of [Math.PI / 4, -Math.PI / 4]) {
+      const foot = bx(0.62, 0.03, 0.06, blackMetal, 0, 0.018, 0, tbl); foot.rotation.y = ry;
+      for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.03, 0.032, 0.012, 14), blackMetal, Math.cos(ry) * 0.29 * s, 0.006, -Math.sin(ry) * 0.29 * s, tbl);
+    }
+    // candle in a red glass holder
+    const candleGlass = new THREE.MeshPhysicalMaterial({ color: 0xb3242e, roughness: 0.12, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
+    add(new THREE.LatheGeometry([[0, 0], [0.034, 0], [0.04, 0.012], [0.039, 0.07], [0.034, 0.086]].map(([r, y]) => new THREE.Vector2(r, y)), 22), candleGlass, -0.22, TT, 0.02, tbl);
+    add(new THREE.CylinderGeometry(0.026, 0.026, 0.045, 16), std({ color: 0xefe2c4, roughness: 0.8, emissive: 0x3a1a00, emissiveIntensity: 0.4 }), -0.22, TT + 0.0275, 0.02, tbl);
+    this.flame = add(new THREE.SphereGeometry(0.012, 10, 8), this.glow(0xffb347, 4), -0.22, TT + 0.068, 0.02, tbl);
     this.flame.scale.set(0.8, 1.6, 0.8); this.flame.userData.noAO = true;
-    // two forgotten beers
-    const beerGlass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.35 });
-    for (const [x, z] of [[0.15, 0.08], [0.32, -0.1]]) {
-      add(new THREE.CylinderGeometry(0.035, 0.03, 0.14, 16), beerGlass, x, 0.83, z, tbl);
-      add(new THREE.CylinderGeometry(0.032, 0.028, 0.1, 16), std({ color: 0xd88a1a, roughness: 0.3, emissive: 0x3a1a00 }), x, 0.81, z, tbl);
-      add(new THREE.CylinderGeometry(0.033, 0.033, 0.025, 16), std({ color: 0xf2ead8, roughness: 0.9 }), x, 0.875, z, tbl);
+    // two pints on cardboard coasters
+    const beerGlass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }); // clear: the beer shows through
+    const pint = [[0, 0], [0.029, 0], [0.031, 0.006], [0.036, 0.13], [0.039, 0.15], [0.0385, 0.152]].map(([r, y]) => new THREE.Vector2(r, y));
+    for (const [x, z] of [[0.16, 0.1], [0.33, -0.11]]) {
+      add(new THREE.CylinderGeometry(0.048, 0.048, 0.004, 24), std({ color: 0xd9c9a4, roughness: 0.9 }), x, TT + 0.002, z, tbl);
+      add(new THREE.LatheGeometry(pint, 24), beerGlass, x, TT + 0.004, z, tbl);
+      add(new THREE.CylinderGeometry(0.035, 0.028, 0.11, 20), std({ color: 0xb8640c, roughness: 0.25, emissive: 0x4a2000, emissiveIntensity: 0.6 }), x, TT + 0.064, z, tbl); // amber beer
+      add(new THREE.CylinderGeometry(0.036, 0.035, 0.018, 20), std({ color: 0xf2ead8, roughness: 0.9 }), x, TT + 0.128, z, tbl);
+    }
+    // folded drinks card (an A-frame of two printed panels)
+    const cardMat = std({ map: T.menuCardTexture(), roughness: 0.85, side: THREE.DoubleSide });
+    for (const s of [-1, 1]) {
+      const panel = add(new THREE.PlaneGeometry(0.075, 0.1), cardMat, 0.42, TT + 0.048, 0.14 + s * 0.017, tbl);
+      panel.rotation.set(s * 0.33, s > 0 ? Math.PI : 0, 0); panel.castShadow = true; // printed side outwards on both panels
     }
     booth.add(tbl);
     this.scene.add(booth);

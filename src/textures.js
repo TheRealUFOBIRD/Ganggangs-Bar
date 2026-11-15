@@ -582,6 +582,20 @@ export function posterTexture(kind) {
   return tex(c);
 }
 
+/** Small folded drinks card for the booth table. */
+export function menuCardTexture() {
+  const [c, g] = mk(192, 256);
+  g.fillStyle = '#efe4cc'; g.fillRect(0, 0, 192, 256);
+  g.strokeStyle = '#b08a3e'; g.lineWidth = 3; g.strokeRect(9, 9, 174, 238);
+  g.fillStyle = '#5a1420'; g.font = `italic 900 30px ${SERIF}`; g.textAlign = 'center';
+  g.fillText('Drinks', 96, 54);
+  g.fillStyle = '#3a2a1e'; g.font = `600 15px ${COND}`;
+  ['Beer · 4', 'Shot · 2', 'Whisky · 6', 'House Red · 5', 'Liar\'s Mix · 7'].forEach((s, i) => g.fillText(s, 96, 96 + i * 28));
+  g.fillStyle = '#b08a3e'; g.fillRect(70, 232, 52, 2);
+  grain(g, 192, 256, 1200, 0.04);
+  return tex(c);
+}
+
 /** Woven speaker cloth of an old tube radio: warm, with a fine basket weave and a faint pattern. */
 export function grilleClothTexture() {
   if (grilleClothTexture.cache) return grilleClothTexture.cache;
