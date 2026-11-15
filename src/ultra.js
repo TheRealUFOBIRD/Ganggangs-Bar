@@ -50,9 +50,18 @@ function makeNoise(seed) {
 const yieldFrame = () => new Promise((r) => setTimeout(r, 0));
 const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+/** '#rrggbb' as sRGB 0..255 (what a canvas stores). THREE.Color would give linear values. */
 function hexRgb(hex) {
-  const c = new THREE.Color(hex);
-  return [c.r * 255, c.g * 255, c.b * 255];
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** The pixels of a canvas texture, resampled to size x size (sRGB). */
+function pixelsOf(image, size) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.drawImage(image, 0, 0, size, size);
+  return g.getImageData(0, 0, size, size).data;
 }
 
 function canvasFrom(size, fill) {
@@ -109,7 +118,7 @@ function texture(canvas, like, srgb, aniso) {
 // Each returns { color?: Uint8ClampedArray rgb, height: Float32Array, rough: Float32Array }.
 
 /** Planks run along v (texture y), like the original wood texture. */
-async function genWood(size, base, dark, planks, seed) {
+async function genWood(size, base, dark, planks, seed, src) {
   const N = makeNoise(seed);
   const b = hexRgb(base), k = hexRgb(dark);
   const col = new Uint8ClampedArray(size * size * 3), height = new Float32Array(size * size), rough = new Float32Array(size * size);
@@ -150,9 +159,13 @@ async function genWood(size, base, dark, planks, seed) {
       const t = clamp(0.62 + ring * 0.16 + (fine - 0.5) * 0.22) * pl.tone;
       const shade = 1 - knot * 0.55 - gap * 0.65;
       const i = y * size + x;
+      // the wood's own High texture (its colour, plank tones and stripes) with
+      // finer grain, knots, seams and worn varnish on top: each wood keeps its
+      // character and brightness, it only gains detail
+      const detail = (0.86 + ring * 0.18 + (fine - 0.5) * 0.16) * (1 - knot * 0.45) * (1 - gap * 0.3) * (1 + wear * 0.07);
       for (let ch = 0; ch < 3; ch++) {
-        const c = (k[ch] + (b[ch] - k[ch]) * t) * shade * (1 + (ch === 0 ? pl.warm : ch === 2 ? -pl.warm : 0)) * (1 + wear * 0.08);
-        col[i * 3 + ch] = c;
+        const orig = src ? src[i * 4 + ch] : (k[ch] + (b[ch] - k[ch]) * t);
+        col[i * 3 + ch] = orig * (src ? detail : shade) * (1 + (ch === 0 ? pl.warm : ch === 2 ? -pl.warm : 0) * 0.5);
       }
       height[i] = (1 - gap) * (0.55 + ring * 0.07 + fine * 0.06) - knot * 0.05;
       rough[i] = 0.34 + (1 - ring) * 0.12 + gap * 0.4 + knot * 0.15 - wear * 0.12 + (fine - 0.5) * 0.08;
@@ -189,7 +202,7 @@ async function genBrick(size, seed) {
       const tn = tones[(row * 9 + ci + 9) % tones.length];
       const pits = N.fbm(u, v, 64, 64, 3);
       const blotch = N.fbm(u, v, 12, 12, 4);
-      tmp.setHSL(tn.h / 360, tn.s, tn.l * (0.85 + blotch * 0.3) * (1 - tn.soot * 0.25));
+      tmp.setHSL(tn.h / 360, tn.s, tn.l * (0.85 + blotch * 0.3) * (1 - tn.soot * 0.25)); // (setHSL works in the working space: these numbers already match the High bricks)
       const mort = 0.075 + pits * 0.035;
       const i = y * size + x;
       col[i * 3] = (tmp.r * inBrick + mort * 1.05 * (1 - inBrick)) * 255;
@@ -282,7 +295,7 @@ async function mapsFor(tex, aniso) {
     if (k.kind === 'wood') {
       const [base, dark, planks] = k.args;
       size = 512; strength = 1.6;
-      out = await genWood(size, base, dark, planks, 7 + planks * 31 + base.length);
+      out = await genWood(size, base, dark, planks, 7 + planks * 31 + base.length, tex.image ? pixelsOf(tex.image, size) : null);
     } else if (k.kind === 'brick') { size = 1024; strength = 3.2; out = await genBrick(size, 11); }
     else if (k.kind === 'leather') { size = 512; strength = 1.7; out = await genLeather(size, k.args[0], 23); }
     else if (k.kind === 'felt') { size = 1024; strength = 0.85; out = await genFelt(size, 31); }
