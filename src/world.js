@@ -455,7 +455,7 @@ export class World {
     }
     this.scene.add(barrel);
     // wall sconces
-    for (const z of [-0.2, 1.5]) this.sconce(-4.44, 2.15, z, L);
+    this.sconce(-4.44, 2.15, 1.5, L); // (the one between the dartboard and the house rules was removed)
 
     // ------------------------------------------------ right wall (x = 4.5)
     const Rr = -Math.PI / 2;
