@@ -680,36 +680,78 @@ export class World {
 
     // ------------------------------------------------ right wall (x = 4.5)
     const Rr = -Math.PI / 2;
-    // pool table, long side along z
+    // pool table: wooden frame with rounded rails and diamond sights, green
+    // cushions, six pockets with leather cups, turned legs; numbered balls,
+    // triangle rack, chalk, a turned cue. Long side along z. (Wood tagged for Ultra.)
     const pool = new THREE.Group(); pool.position.set(3.2, 0, 0.25);
-    const rail = std({ map: T.woodTexture('#4a2412', '#140804', 6, [1, 2]), roughness: 0.35 });
-    add(new THREE.BoxGeometry(1.36, 0.16, 2.5), rail, 0, 0.72, 0, pool).castShadow = true;
-    add(new THREE.BoxGeometry(1.14, 0.02, 2.28), std({ map: T.feltTexture('#245a9c', '#123056', false), roughness: 0.95 }), 0, 0.81, 0, pool);
-    for (const [x, z, w, d] of [[-0.6, 0, 0.1, 2.3], [0.6, 0, 0.1, 2.3], [0, -1.18, 1.3, 0.1], [0, 1.18, 1.3, 0.1]]) add(new THREE.BoxGeometry(w, 0.05, d), rail, x, 0.83, z, pool);
-    for (const [x, z] of [[-0.56, -1.13], [0.56, -1.13], [-0.58, 0], [0.58, 0], [-0.56, 1.13], [0.56, 1.13]]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16), std({ color: 0x050505, roughness: 1 }), x, 0.815, z, pool);
-    for (const [x, z] of [[-0.55, -1.1], [0.55, -1.1], [-0.55, 1.1], [0.55, 1.1]]) add(new THREE.CylinderGeometry(0.07, 0.09, 0.64, 14), rail, x, 0.32, z, pool).castShadow = true;
-    const ballGeo = new THREE.SphereGeometry(0.028, 16, 12);
-    const ballCols = [0xf2c100, 0x1f4fbf, 0xd8231f, 0x5a2a8a, 0xf07a10, 0x1a7a3a, 0x7a1a1a, 0x111111, 0xf2c100, 0x1f4fbf, 0xd8231f, 0x5a2a8a, 0xf07a10, 0x1a7a3a, 0x7a1a1a];
+    const rail = std({ map: T.woodTexture('#4a2412', '#140804', 6, [1, 2]), roughness: 0.4, envMapIntensity: 0.6 });
+    const poolCloth = std({ map: T.feltTexture('#245a9c', '#123056', false), roughness: 0.95 });
+    const ink = std({ color: 0x060606, roughness: 0.9 });
+    const PY = 0.81;                                          // playing surface
+    const rb = (w, h, d, r, mat, x, y, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; pool.add(m); return m; };
+    // body (apron) and slate bed with the poolCloth
+    rb(1.26, 0.2, 2.4, 0.03, rail, 0, 0.69, 0);
+    add(new THREE.BoxGeometry(1.14, 0.02, 2.28), poolCloth, 0, PY, 0, pool);
+    // rounded rails, green cushions on their inside, diamond sights on top
+    for (const s of [-1, 1]) {
+      rb(0.13, 0.07, 2.52, 0.025, rail, s * 0.635, PY + 0.03, 0);
+      rb(1.4, 0.07, 0.13, 0.025, rail, 0, PY + 0.03, s * 1.205);
+      add(new THREE.BoxGeometry(0.035, 0.04, 2.12), poolCloth, s * 0.553, PY + 0.022, 0, pool);
+      add(new THREE.BoxGeometry(0.98, 0.04, 0.035), poolCloth, 0, PY + 0.022, s * 1.123, pool);
+      for (const dz of [-0.84, -0.56, -0.28, 0.28, 0.56, 0.84]) add(new THREE.CylinderGeometry(0.007, 0.007, 0.003, 10), std({ color: 0xf2ece0, roughness: 0.3, metalness: 0.2 }), s * 0.64, PY + 0.066, dz, pool);
+      for (const dx of [-0.28, 0, 0.28]) add(new THREE.CylinderGeometry(0.007, 0.007, 0.003, 10), std({ color: 0xf2ece0, roughness: 0.3, metalness: 0.2 }), dx, PY + 0.066, s * 1.21, pool);
+    }
+    // pockets: dark holes in the corners and the long sides, leather cups below
+    for (const [x, z] of [[-0.56, -1.13], [0.56, -1.13], [-0.585, 0], [0.585, 0], [-0.56, 1.13], [0.56, 1.13]]) {
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.075, 18), ink, x, PY + 0.01, z, pool);
+      const cup = add(new THREE.SphereGeometry(0.062, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), std({ map: T.leatherTexture('#1a0c08'), roughness: 0.6 }), x, PY - 0.035, z, pool);
+      cup.castShadow = true;
+    }
+    // turned legs
+    const legProfile = [[0, 0], [0.06, 0], [0.07, 0.03], [0.05, 0.08], [0.044, 0.28], [0.066, 0.4], [0.05, 0.48], [0.06, 0.55], [0.072, 0.6], [0, 0.6]].map(([r, y]) => new THREE.Vector2(r, y));
+    for (const [x, z] of [[-0.5, -1.06], [0.5, -1.06], [-0.5, 1.06], [0.5, 1.06]]) add(new THREE.LatheGeometry(legProfile, 18), rail, x, 0, z, pool).castShadow = true;
+    // numbered balls in a triangle, the cue ball and chalk
+    const ballGeo = new THREE.SphereGeometry(0.028, 24, 16);
+    const order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15];
     let b = 0;
     for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) {
-      add(ballGeo, std({ color: ballCols[b++], roughness: 0.15 }), (i - row / 2) * 0.058, 0.848, -0.55 - row * 0.05, pool).castShadow = true;
+      const ball = add(ballGeo, std({ map: T.poolBallTexture(order[b]), roughness: 0.24, envMapIntensity: 0.35 }), (i - row / 2) * 0.058, PY + 0.038, -0.55 - row * 0.05, pool);
+      ball.rotation.set(b * 1.3, b * 2.1, b * 0.7); ball.castShadow = true; b++;
     }
-    add(ballGeo, std({ color: 0xf6f3ea, roughness: 0.15 }), 0.1, 0.848, 0.6, pool);
+    add(ballGeo, std({ map: T.poolBallTexture(0), roughness: 0.24, envMapIntensity: 0.35 }), 0.1, PY + 0.038, 0.6, pool).castShadow = true;
+    add(new THREE.BoxGeometry(0.022, 0.022, 0.022), std({ color: 0x2a6ac9, roughness: 0.9 }), 0.635, PY + 0.077, -0.4, pool);
+    // a turned cue lying on the table: tip, white ferrule, maple shaft, black wrap, dark butt
+    const cueProfile = [[0, 0], [0.016, 0], [0.016, 0.22], [0.013, 0.3], [0.013, 0.5], [0.011, 0.52], [0.009, 1.38], [0.0065, 1.42], [0.0065, 1.44], [0, 1.45]].map(([r, y]) => new THREE.Vector2(r, y));
     const cueMat = std({ map: T.woodTexture('#c49a5a', '#5a3a1a', 2, [1, 1]), roughness: 0.4 });
-    const cue = add(new THREE.CylinderGeometry(0.006, 0.013, 1.45, 10), cueMat, 0.25, 0.86, 0.3, pool);
-    cue.rotation.set(Math.PI / 2, 0, 0.3); cue.rotation.order = 'YXZ'; cue.rotation.y = 0.35;
+    const makeCue = (parent) => {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.LatheGeometry(cueProfile, 12), cueMat));
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.2, 12), std({ color: 0x141414, roughness: 0.7 })); wrap.position.y = 0.4; g.add(wrap);
+      const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.0163, 0.0163, 0.2, 12), std({ map: T.woodTexture('#3a1a0c', '#100502', 2, [1, 1]), roughness: 0.35 })); butt.position.y = 0.11; g.add(butt);
+      const fer = new THREE.Mesh(new THREE.CylinderGeometry(0.0066, 0.0066, 0.02, 10), std({ color: 0xf2ece0, roughness: 0.4 })); fer.position.y = 1.425; g.add(fer);
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      parent.add(g); return g;
+    };
+    const cue = makeCue(pool); cue.position.set(-0.2, PY + 0.02, 0.85); cue.rotation.set(-Math.PI / 2, 0, 0.35); cue.rotation.order = 'ZXY';
     this.scene.add(pool);
-    // long lamp over the pool table
-    const lamp = new THREE.Group(); lamp.position.set(3.2, 1.85, 0.25);
-    add(new THREE.BoxGeometry(0.34, 0.14, 1.5), std({ color: 0x1d4a2a, roughness: 0.45, metalness: 0.4 }), 0, 0, 0, lamp);
-    add(new THREE.PlaneGeometry(0.3, 1.44), this.glow(0xfff0d0, 1.6), 0, -0.071, 0, lamp).rotation.x = Math.PI / 2;
-    for (const z of [-0.6, 0.6]) add(new THREE.CylinderGeometry(0.004, 0.004, 1.3, 6), blackMetal, 0, 0.72, z, lamp);
+    // three-shade billiard lamp on a brass bar, hanging from two rods
+    const lamp = new THREE.Group(); lamp.position.set(3.2, 1.86, 0.25);
+    const lampBrass = std({ color: 0xc9a14a, roughness: 0.3, metalness: 1 });
+    const bar = add(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 12), lampBrass, 0, 0.2, 0, lamp); bar.rotation.x = Math.PI / 2;
+    for (const z of [-0.55, 0.55]) add(new THREE.CylinderGeometry(0.004, 0.004, 1.3, 6), blackMetal, 0, 0.85, z, lamp);
+    const shadeProfile = [[0.018, 0.16], [0.05, 0.155], [0.12, 0.1], [0.165, 0.02], [0.172, 0.0]].map(([r, y]) => new THREE.Vector2(r, y));
+    const shadeMat = std({ color: 0x1d5a32, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, emissive: 0x0a2a14, emissiveIntensity: 0.5 });
+    for (const z of [-0.5, 0, 0.5]) {
+      add(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8), lampBrass, 0, 0.175, z, lamp);
+      add(new THREE.LatheGeometry(shadeProfile, 28), shadeMat, 0, 0, z, lamp).castShadow = false;
+      const glowDisc = add(new THREE.CircleGeometry(0.15, 28), this.glow(0xfff0d0, 1.6), 0, 0.012, z, lamp); glowDisc.rotation.x = Math.PI / 2; glowDisc.userData.noAO = true;
+    }
     this.scene.add(lamp);
     // cue rack
     const cueRack = new THREE.Group(); cueRack.position.set(4.44, 1.25, -1.6); cueRack.rotation.y = Rr;
     add(new THREE.BoxGeometry(0.5, 0.1, 0.06), darkWood, 0, -0.55, 0, cueRack);
     add(new THREE.BoxGeometry(0.5, 0.08, 0.06), darkWood, 0, 0.55, 0, cueRack);
-    for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.006, 0.012, 1.4, 8), cueMat, -0.18 + i * 0.12, 0, 0.05, cueRack);
+    for (let i = 0; i < 4; i++) { const c = makeCue(cueRack); c.position.set(-0.18 + i * 0.12, -0.7, 0.05); }
     this.scene.add(cueRack);
     this.picture(T.posterTexture(2), 0.5, 0.7, 4.46, 1.9, -0.55, Rr);
     this.picture(T.posterTexture(1), 0.5, 0.7, 4.46, 1.9, 2.25, Rr);
@@ -840,7 +882,7 @@ export class World {
       // the pendant lamp also lights the ceiling through its open top
       spotU(0xffd2a0, 2.2, 2.2, 1.1, 1, [0, 2.36, 0], [0, 3.3, 0], false),
       // pool table lamp and a down-light on the bar and bottle shelf, with shadows
-      spotU(0xfff0d0, 9, 3.2, 0.95, 0.65, [3.2, 1.55, 0.25], [3.2, 0, 0.25], true),
+      spotU(0xfff0d0, 4.5, 3.2, 0.95, 0.65, [3.2, 1.55, 0.25], [3.2, 0, 0.25], true), // (stronger bleached the balls)
       spotU(0xffb070, 7, 4.2, 0.55, 0.8, [0, 3.05, -2.75], [0, 1.1, -3.3], true), // narrow: the bar only, not the table
     ];
   }

@@ -582,6 +582,26 @@ export function posterTexture(kind) {
   return tex(c);
 }
 
+/**
+ * Pool ball n (0 = cue ball, 1-8 solids, 9-15 stripes), for a sphere's
+ * equirectangular UVs: a coloured body or band, white number circles front and back.
+ */
+export function poolBallTexture(n) {
+  const cols = ['#f6f1e4', '#f2c100', '#1f4fbf', '#d8231f', '#5a2a8a', '#f07a10', '#1a7a3a', '#7a1a1a', '#111111'];
+  const [c, g] = mk(256, 128);
+  const col = cols[n > 8 ? n - 8 : n];
+  if (n > 8) { g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, 256, 128); g.fillStyle = col; g.fillRect(0, 36, 256, 56); }
+  else { g.fillStyle = col; g.fillRect(0, 0, 256, 128); }
+  if (n > 0) for (const cx of [64, 192]) {
+    g.save(); g.translate(cx, 64); g.scale(0.5, 1);    // squashed: the sphere stretches u twice as much
+    g.fillStyle = '#f6f1e4'; g.beginPath(); g.arc(0, 0, 26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#111111'; g.font = `700 30px ${COND}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.scale(2, 1); g.fillText(String(n), 0, 1);
+    g.restore();
+  }
+  return tex(c);
+}
+
 /** Small folded drinks card for the booth table. */
 export function menuCardTexture() {
   const [c, g] = mk(192, 256);
