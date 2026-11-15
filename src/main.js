@@ -583,6 +583,7 @@ const handlers = {
     $('round-no').textContent = String(ev.n);
     log(`Round ${ev.n}: ${rank.name}'s table.`);
     world.showTableCard(ev.tableRank); // hovers over the table for ~5 s
+    sfx.table(ev.tableRank); // narrator: "Queen's table"
     const perChair = [0, 0, 0, 0];
     ev.counts.forEach((c, seat) => { perChair[chairOf(seat)] = c; });
     await world.deal(perChair);

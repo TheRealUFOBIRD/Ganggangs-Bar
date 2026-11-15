@@ -46,6 +46,8 @@ export class Sfx {
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
     // spoken claims: "1 King", "2 Queens", "3 Aces" ... (assets/sfx/claim/<count>-<rank>.mp3)
     for (const r of ['A', 'K', 'Q']) for (let n = 1; n <= 3; n++) files[`claim${n}${r}`] = `assets/sfx/claim/${n}-${r}.mp3`;
+    // narrator at the start of each round: "Queen's table" (assets/sfx/table/<rank>.mp3)
+    for (const r of ['A', 'K', 'Q']) files[`table${r}`] = `assets/sfx/table/${r}.mp3`;
     return files;
   }
 
@@ -78,6 +80,12 @@ export class Sfx {
   claim(count, rank, pos = null) {
     if (!this.on || !this.ensure()) return;
     this.sample(`claim${count}${rank}`, VOICE, pos);
+  }
+
+  /** Narrator announcing the new table card, e.g. table('Q') says "Queen's table". Not spatial. */
+  table(rank) {
+    if (!this.on || !this.ensure()) return;
+    this.sample(`table${rank}`, VOICE * 1.2);
   }
 
   /**
