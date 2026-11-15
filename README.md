@@ -32,6 +32,9 @@ Open a table as public (listed for everyone) or private (code only), optionally 
 ### Adding a character
 
 1. Put the model in `assets/models/<id>.glb` and add an entry to `src/roster.js` (`rig: 'static'` for models without a skeleton).
+   Compress it first: Google AI Studio drops files once a project grows past roughly 200 MB, so keep models small.
+   Rigged / static-as-is models: `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --instance false --palette false`.
+   Models the game bends (`tpose` or `pose: 'sit'`): same, but `--compress false --weld false` (textures only, the geometry must stay unquantized).
 2. Run the server with `GG_DEV=1` and open `http://localhost:3000/?portraits=<id>` to render its profile picture into `assets/portraits/<id>.png` (`?portraits=1` renders all). `?cast=4,5,6,7` seats those characters at the menu table for a quick look.
 
 ## Run locally

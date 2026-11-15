@@ -7,6 +7,8 @@
 // handed to a small verlet ragdoll.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// models in assets/models are meshopt-compressed (gltf-transform optimize): 5-8x smaller
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const V3 = THREE.Vector3;
 const Q = THREE.Quaternion;
@@ -356,7 +358,7 @@ export class ModelCharacter {
     this.group.add(this.fan);
     this.setCount(0);
 
-    this.loaded = new GLTFLoader().loadAsync(url, (e) => ModelCharacter.onProgress(url, e.loaded, e.total))
+    this.loaded = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, (e) => ModelCharacter.onProgress(url, e.loaded, e.total))
       .then((gltf) => this.setup(gltf.scene))
       .catch((e) => console.warn('Could not load character', url, e));
   }
