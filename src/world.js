@@ -24,7 +24,7 @@ const EYE_HEIGHT = 1.34; // first-person eye height, the same whoever you play
 // above the table edge, so you look down to check them), and where your
 // invisible left hand sits behind them
 const FAN_SPOT = new V3(0.0, 0.85, 0.24); // lower and closer, so the shots on the table stay visible
-const FAN_SPOT_TURN = new V3(0.0, 0.97, 0.16); // your turn: raised and closer to pick cards (only you see your fan)
+const FAN_SPOT_TURN = new V3(0.0, 1.13, 0.2); // your turn: raised and closer to pick cards (only you see your fan)
 const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
