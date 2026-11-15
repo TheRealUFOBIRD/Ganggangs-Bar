@@ -836,3 +836,7 @@ body.in-game #ui .toast { animation-name: toast-in-top; }
 body:not(.in-game) #ui .toast { left: auto; right: 34px; bottom: 34px; transform: none; text-align: left; animation-name: toast-in-side; }
 @keyframes toast-in-side { from { opacity: 0; transform: translateX(24px); } }
 @media (max-width: 700px) { body:not(.in-game) #ui .toast { right: 16px; left: 16px; bottom: 16px; } }
+/* streaks stay on the straight part of the edge, between the bevelled corners */
+.mm-cta-wrap::before, .mm-cta-wrap::after { left: 18px; right: 18px; }
+.mm-cta-wrap:hover::before, .mm-cta-wrap:hover::after { transform: scaleX(1); }
+.mm-cta-wrap:active::before, .mm-cta-wrap:active::after { transform: scaleX(1); }
