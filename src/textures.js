@@ -582,6 +582,43 @@ export function posterTexture(kind) {
   return tex(c);
 }
 
+/** Woven speaker cloth of an old tube radio: warm, with a fine basket weave and a faint pattern. */
+export function grilleClothTexture() {
+  if (grilleClothTexture.cache) return grilleClothTexture.cache;
+  const [c, g] = mk(256, 256);
+  g.fillStyle = '#8a6a3e'; g.fillRect(0, 0, 256, 256);
+  // basket weave: alternating bright / dark thread pairs
+  for (let y = 0; y < 256; y += 4) for (let x = 0; x < 256; x += 4) {
+    const over = ((x >> 2) + (y >> 2)) & 1;
+    g.fillStyle = over ? 'rgba(255,230,180,0.16)' : 'rgba(40,24,10,0.22)';
+    g.fillRect(x, y, over ? 4 : 3, over ? 3 : 4);
+  }
+  // faint woven-in diamond pattern
+  g.strokeStyle = 'rgba(60,35,15,0.28)'; g.lineWidth = 2;
+  for (let i = -256; i < 512; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.stroke(); g.beginPath(); g.moveTo(i + 256, 0); g.lineTo(i, 256); g.stroke(); }
+  grain(g, 256, 256, 2500, 0.05);
+  return (grilleClothTexture.cache = tex(c, [3, 3]));
+}
+
+/** A printed record sleeve: simple bold vintage covers, worn edges. */
+export function recordSleeveTexture(i) {
+  const [c, g] = mk(256, 256);
+  const pal = [['#c9402e', '#f2e2c0', '#1e1a18'], ['#1f4f8a', '#f0d36a', '#f4ead8'], ['#e7b43c', '#2a2422', '#c9402e'], ['#2f6a4f', '#f2e2c0', '#e7b43c'], ['#1e1a18', '#c9402e', '#f2e2c0']][i % 5];
+  g.fillStyle = pal[0]; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = pal[1];
+  if (i % 3 === 0) { for (let r = 110; r > 10; r -= 22) { g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.fillStyle = (r / 22) % 2 ? pal[1] : pal[0]; g.fill(); } }
+  else if (i % 3 === 1) { for (let k = 0; k < 6; k++) g.fillRect(0, 30 + k * 36, 256, 16); }
+  else { g.beginPath(); g.moveTo(0, 256); g.lineTo(256, 0); g.lineTo(256, 256); g.fill(); g.fillStyle = pal[2]; g.beginPath(); g.arc(90, 90, 46, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = pal[2]; g.font = `700 30px ${COND}`; g.textAlign = 'left';
+  g.fillText(['JAZZ NIGHT', 'SWING', 'THE BLUES', 'SOUL', 'BAR TUNES'][i % 5], 16, 238);
+  // worn edges and ring wear
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 3; g.beginPath(); g.arc(128, 128, 112, 0.3, 2.2); g.stroke();
+  const edge = g.createLinearGradient(0, 0, 256, 256); edge.addColorStop(0, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,0.25)');
+  g.fillStyle = edge; g.fillRect(0, 0, 256, 256);
+  grain(g, 256, 256, 3000, 0.06);
+  return tex(c);
+}
+
 export function radioDialTexture() {
   const [c, g] = mk(512, 96);
   const bg = g.createLinearGradient(0, 0, 0, 96);

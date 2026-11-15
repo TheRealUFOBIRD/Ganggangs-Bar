@@ -365,40 +365,106 @@ export class World {
     // neon OPEN sign
     this.neonPlane(T.neonWord('OFFEN', '#ff3048'), 0.9, 0.28, -3.3, 2.15, 3.37, Math.PI);
 
-    // sideboard with the radio, records and a plant
+    // sideboard (mid-century walnut cabinet) with a cathedral tube radio,
+    // record sleeves and a plant. Local +z faces the room; woods are tagged,
+    // so Ultra adds their PBR maps.
     const side = new THREE.Group(); side.position.set(0.45, 0, 3.12); side.rotation.y = Math.PI;
-    add(new THREE.BoxGeometry(1.2, 0.82, 0.42), darkWood, 0, 0.41, 0, side).castShadow = true;
+    const walnut = std({ map: T.woodTexture('#5a3520', '#1c0d06', 5, [2, 1]), roughness: 0.55, envMapIntensity: 0.4 }); // satin: glossy wood mirrored the bright room on the top
+    const walnutDark = std({ map: T.woodTexture('#3a2114', '#120804', 4, [1, 1]), roughness: 0.55, envMapIntensity: 0.4 });
+    const sb = (w, h, d, mat, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, side); m.castShadow = true; return m; };
+    const TOP = 0.835;
+    // tapered legs with brass tips
+    for (const lx of [-0.54, 0.54]) for (const lz of [-0.16, 0.16]) {
+      const leg = add(new THREE.CylinderGeometry(0.02, 0.012, 0.12, 12), walnutDark, lx, 0.06, lz, side);
+      leg.rotation.set(lz * 0.5, 0, -lx * 0.12); leg.castShadow = true;
+      add(new THREE.CylinderGeometry(0.0125, 0.012, 0.018, 12), brass, lx + lx * 0.012, 0.009, lz + lz * 0.05, side);
+    }
+    // carcass, top with overhang and an edge moulding, plinth rail
+    sb(1.2, 0.68, 0.42, walnut, 0, 0.46, 0);
+    // the top is seen at a flat angle, where reflections turned it grey: matte, warm, no room reflection
+    const walnutTop = walnut.clone(); walnutTop.color = new THREE.Color(0.62, 0.5, 0.42); walnutTop.roughness = 0.85; walnutTop.envMapIntensity = 0; // seen at a flat angle: no grey sheen
+    sb(1.26, 0.035, 0.46, walnutTop, 0, TOP - 0.0175, 0);
+    sb(1.27, 0.012, 0.47, walnutDark, 0, TOP - 0.04, 0);
+    sb(1.2, 0.03, 0.43, walnutDark, 0, 0.135, 0.002);
+    // two drawers with brass bar handles
     for (const x of [-0.3, 0.3]) {
-      add(new THREE.BoxGeometry(0.56, 0.6, 0.01), std({ color: 0x2d1a10, roughness: 0.5 }), x, 0.42, 0.215, side);
-      add(new THREE.SphereGeometry(0.014, 10, 8), brass, x + (x < 0 ? 0.22 : -0.22), 0.45, 0.225, side);
+      sb(0.57, 0.13, 0.02, walnut, x, 0.715, 0.212);
+      sb(0.14, 0.012, 0.012, brass, x, 0.72, 0.229);
+      for (const hx of [-0.06, 0.06]) sb(0.01, 0.01, 0.018, brass, x + hx, 0.72, 0.222);
     }
-    // vinyl records leaning
+    sb(1.18, 0.01, 0.012, walnutDark, 0, 0.645, 0.214);                 // shadow line under the drawers
+    // two doors: recessed panel, frame moulding, ring pull
+    for (const x of [-0.3, 0.3]) {
+      sb(0.57, 0.48, 0.02, walnut, x, 0.395, 0.212);
+      sb(0.44, 0.36, 0.008, walnutDark, x, 0.395, 0.224);              // recessed panel
+      for (const [fw, fh, fx, fy] of [[0.47, 0.016, 0, 0.188], [0.47, 0.016, 0, -0.188], [0.016, 0.39, -0.227, 0], [0.016, 0.39, 0.227, 0]]) sb(fw, fh, 0.012, walnut, x + fx, 0.395 + fy, 0.228);
+      const ring = add(new THREE.TorusGeometry(0.018, 0.0035, 8, 20), brass, x + (x < 0 ? 0.235 : -0.235), 0.43, 0.236, side); ring.castShadow = true;
+      add(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), brass, x + (x < 0 ? 0.235 : -0.235), 0.452, 0.229, side).rotation.x = Math.PI / 2;
+    }
+    sb(0.004, 0.62, 0.016, std({ color: 0x080504, roughness: 1 }), 0, 0.53, 0.222); // gap between the doors
+
+    // record sleeves leaning in a row, a record peeking out of the front one
     for (let i = 0; i < 5; i++) {
-      const rec = add(new THREE.BoxGeometry(0.31, 0.31, 0.006), std({ color: [0x222222, 0x8a2a2a, 0x2a4a8a, 0xd8a03a, 0x2a2a2a][i], roughness: 0.6 }), 0.42, 0.98, -0.05 + i * 0.012, side);
-      rec.rotation.x = -0.12;
+      const sleeveMat = std({ map: T.recordSleeveTexture(i), roughness: 0.75 });
+      const sleeve = add(new THREE.BoxGeometry(0.31, 0.31, 0.005), [walnutDark, walnutDark, walnutDark, walnutDark, sleeveMat, sleeveMat], 0.4, TOP + 0.155, -0.07 + i * 0.016, side);
+      sleeve.rotation.x = -0.14; sleeve.castShadow = true;
     }
-    // the radio: wooden cabinet, rounded top, grille cloth, glowing dial, knobs
-    const radio = this.radio = new THREE.Group(); radio.position.set(-0.18, 0.82, 0.02);
-    const radioWood = std({ map: T.woodTexture('#6a3a1c', '#2a1206', 4, [1, 1]), roughness: 0.3 });
-    add(new THREE.BoxGeometry(0.46, 0.22, 0.22), radioWood, 0, 0.11, 0, radio).castShadow = true;
-    const dome = add(new THREE.CylinderGeometry(0.23, 0.23, 0.22, 32, 1, false, 0, Math.PI), radioWood, 0, 0.22, 0, radio);
-    dome.rotation.set(Math.PI / 2, Math.PI / 2, 0); dome.scale.set(1, 1, 0.55);
-    const grille = new THREE.Mesh(new THREE.CircleGeometry(0.17, 32, 0, Math.PI), std({ color: 0xb59a6a, roughness: 0.95 }));
-    grille.position.set(0, 0.215, 0.112); radio.add(grille);
-    for (let i = -3; i <= 3; i++) add(new THREE.BoxGeometry(0.006, 0.12 - Math.abs(i) * 0.012, 0.004), radioWood, i * 0.022, 0.27, 0.113, radio);
+    const vinyl = add(new THREE.CylinderGeometry(0.145, 0.145, 0.003, 48), std({ color: 0x0c0c0d, roughness: 0.35, metalness: 0.1 }), 0.4, TOP + 0.19, 0.012, side);
+    vinyl.rotation.set(Math.PI / 2 - 0.14, 0, 0);
+    add(new THREE.CylinderGeometry(0.045, 0.045, 0.0035, 32), std({ color: 0xc9402e, roughness: 0.6 }), 0.4, TOP + 0.19, 0.0125, side).rotation.set(Math.PI / 2 - 0.14, 0, 0);
+
+    // the radio: a 1930s "cathedral" set. Arched cabinet with soft bevels, a
+    // darker inset front, woven grille cloth behind wooden fretwork, a chrome
+    // dial window that glows with the music, bakelite knobs, little feet.
+    const radio = this.radio = new THREE.Group(); radio.position.set(-0.17, TOP, 0.0);
+    const radioWood = std({ map: T.woodTexture('#7a4420', '#2a1206', 4, [6, 6]), roughness: 0.32 });
+    const radioDark = std({ map: T.woodTexture('#3d2010', '#120602', 3, [6, 6]), roughness: 0.36 });
+    const arch = (w, h, rad) => {          // a rectangle with a round arch on top, centred on x
+      const s = new THREE.Shape();
+      s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h - rad);
+      s.absarc(0, h - rad, w / 2, 0, Math.PI, false);
+      s.lineTo(-w / 2, 0);
+      return s;
+    };
+    const ext = (shape, depth, bevel) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 32 });
+    const RW = 0.4, RH = 0.44, RD = 0.2;
+    const cab = new THREE.Mesh(ext(arch(RW, RH, RW / 2), RD, 0.012), radioWood);
+    cab.position.set(0, 0.02, -RD / 2); cab.castShadow = true; cab.receiveShadow = true; radio.add(cab);
+    const front = new THREE.Mesh(ext(arch(RW - 0.06, RH - 0.05, (RW - 0.06) / 2), 0.012, 0.006), radioDark);
+    front.position.set(0, 0.045, RD / 2 + 0.008); front.castShadow = true; radio.add(front);
+    // grille cloth in the arch, with wooden fretwork over it
+    const clothShape = arch(RW - 0.12, 0.2, (RW - 0.12) / 2);
+    const cloth = new THREE.Mesh(new THREE.ShapeGeometry(clothShape, 32), std({ map: T.grilleClothTexture(), roughness: 0.95 }));
+    cloth.position.set(0, 0.19, RD / 2 + 0.027); radio.add(cloth);
+    const clothW = RW - 0.12;
+    for (let i = -4; i <= 4; i++) {                         // slats follow the arch
+      const x = i * clothW / 10;
+      const top = 0.2 - clothW / 2 + Math.sqrt(Math.max(0, (clothW / 2) ** 2 - x * x));
+      const slat = add(new THREE.BoxGeometry(0.008, Math.max(0.02, top - 0.012), 0.006), radioWood, x, 0.19 + Math.max(0.02, top - 0.012) / 2 + 0.006, RD / 2 + 0.031, radio);
+      slat.castShadow = true;
+    }
+    // dial window: chrome frame, glowing scale behind glass
     this.dialMat = std({ map: T.radioDialTexture(), emissive: 0xffffff, emissiveMap: T.radioDialTexture(), emissiveIntensity: 0.9 });
-    add(new THREE.PlaneGeometry(0.3, 0.056), this.dialMat, 0, 0.12, 0.111, radio);
-    for (const x of [-0.17, 0.17]) {
-      const knob = add(new THREE.CylinderGeometry(0.026, 0.028, 0.025, 20), std({ color: 0x2a1a0e, roughness: 0.4 }), x, 0.06, 0.12, radio);
-      knob.rotation.x = Math.PI / 2;
+    add(new THREE.PlaneGeometry(0.22, 0.05), this.dialMat, 0, 0.125, RD / 2 + 0.027, radio);
+    const chrome = std({ color: 0xd8d8d8, roughness: 0.18, metalness: 1 });
+    for (const [fw, fh, fx, fy] of [[0.236, 0.008, 0, 0.029], [0.236, 0.008, 0, -0.029], [0.008, 0.066, -0.114, 0], [0.008, 0.066, 0.114, 0]]) add(new THREE.BoxGeometry(fw, fh, 0.008), chrome, fx, 0.125 + fy, RD / 2 + 0.03, radio);
+    // knobs: bakelite with a chrome cap and a pointer line
+    const bakelite = std({ color: 0x24140a, roughness: 0.35 });
+    for (const x of [-0.12, 0, 0.12]) {
+      const k = add(new THREE.CylinderGeometry(0.022, 0.025, 0.026, 24), bakelite, x, 0.06, RD / 2 + 0.034, radio); k.rotation.x = Math.PI / 2; k.castShadow = true;
+      const cap = add(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 20), chrome, x, 0.06, RD / 2 + 0.049, radio); cap.rotation.x = Math.PI / 2;
+      add(new THREE.BoxGeometry(0.003, 0.016, 0.003), std({ color: 0xf0e2c0, roughness: 0.6 }), x, 0.068, RD / 2 + 0.048, radio);
     }
-    this.radioLed = add(new THREE.SphereGeometry(0.008, 10, 8), this.glow(0xff8a2a, 3), 0.17, 0.12, 0.11, radio);
+    this.radioLed = add(new THREE.SphereGeometry(0.007, 10, 8), this.glow(0xff8a2a, 3), 0.155, 0.125, RD / 2 + 0.03, radio);
+    // little feet
+    for (const fx of [-0.16, 0.16]) add(new THREE.BoxGeometry(0.05, 0.02, RD + 0.02), radioDark, fx, 0.01, 0, radio).castShadow = true;
     side.add(radio);
+
     // plant
-    add(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 16), std({ color: 0x7a3b22, roughness: 0.8 }), -0.45, 0.91, 0, side);
+    add(new THREE.CylinderGeometry(0.09, 0.07, 0.18, 16), std({ color: 0x7a3b22, roughness: 0.8 }), -0.45, TOP + 0.09, 0, side);
     const leafMat = std({ color: 0x2f5a2a, roughness: 0.7, side: THREE.DoubleSide });
     for (let i = 0; i < 9; i++) {
-      const leaf = add(new THREE.SphereGeometry(0.07, 8, 6), leafMat, -0.45 + Math.cos(i * 2.4) * 0.06, 1.08 + (i % 3) * 0.05, Math.sin(i * 2.4) * 0.06, side);
+      const leaf = add(new THREE.SphereGeometry(0.07, 8, 6), leafMat, -0.45 + Math.cos(i * 2.4) * 0.06, TOP + 0.26 + (i % 3) * 0.05, Math.sin(i * 2.4) * 0.06, side);
       leaf.scale.set(0.35, 1.3, 0.12); leaf.rotation.set(Math.sin(i) * 0.6, i * 0.7, Math.cos(i * 1.3) * 0.6);
     }
     this.scene.add(side);
