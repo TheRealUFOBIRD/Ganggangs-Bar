@@ -586,3 +586,21 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 .cards i:not(.face), #me-card .me .cards i:not(.face) { width: 18px; height: 25px; margin-left: -5px; border-radius: 3px; }
 .cards i:not(.face):first-child { margin-left: 0; }
 #me-card .me .cards { height: 28px; }
+
+/* "On the radio": top left, under the round counter, with a spinning vinyl record */
+.now-playing, body:not(.in-game) .now-playing { top: 74px; bottom: auto; left: 16px; transform: translateY(-6px); }
+.now-playing.show { transform: none; }
+.now-playing i {
+  width: 30px; height: 30px; border: 0; position: relative;
+  background:
+    radial-gradient(circle, #f3d58f 0 2px, #d6a84f 2px 6px, #8a5c1c 6px 7px, transparent 7.5px),
+    repeating-radial-gradient(circle, #0c0b0d 0 1px, #1c1a1f 1px 2px),
+    #111;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.6);
+  animation: spin 1.8s linear infinite;
+}
+/* light catching the grooves (turns with the record) */
+.now-playing i::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 40deg, rgba(255, 255, 255, 0.22) 60deg, transparent 80deg 220deg, rgba(255, 255, 255, 0.14) 240deg, transparent 260deg);
+}
