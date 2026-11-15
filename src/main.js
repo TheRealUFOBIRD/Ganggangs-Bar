@@ -438,16 +438,21 @@ function openOptions() {
   show('options');
   if (locked()) { ignoreUnlock = true; document.exitPointerLock(); }
 }
-function closeOptions() {
+/**
+ * recapture: grab the mouse again (button click). Not when closing with Esc:
+ * the browser treats the still-held Esc as "release the mouse", which used to
+ * reopen the menu straight away. Your next click captures it instead.
+ */
+function closeOptions(recapture = true) {
   if (!menuOpen) return;
   menuOpen = false;
   show('options', false);
-  capture();
+  if (recapture) capture();
 }
 function releaseMouse() {
   if (locked()) { ignoreUnlock = true; document.exitPointerLock(); }
 }
-$('btn-resume').onclick = closeOptions;
+$('btn-resume').onclick = () => closeOptions(true);
 $('btn-options').onclick = () => { sfx.play('click'); openOptions(); };
 $('btn-quit').onclick = () => { menuOpen = false; show('options', false); net.send({ t: 'leave' }); };
 
@@ -501,7 +506,8 @@ document.addEventListener('pointerlockchange', () => {
 addEventListener('keydown', (e) => {
   if (!G) return;
   if (e.key === 'Escape') {
-    if (menuOpen) closeOptions(); else openOptions();
+    if (e.repeat) return;
+    if (menuOpen) closeOptions(false); else openOptions();
     return;
   }
   if (menuOpen || e.target.tagName === 'INPUT') return;

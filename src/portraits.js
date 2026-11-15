@@ -42,7 +42,11 @@ export async function makePortraits(world, only = null, log = console.log) {
     // frame the face (rigged) or the top of the model (static)
     const head = c.getHead(new THREE.Vector3());
     let dist = 0.62, target = head.clone().add(new THREE.Vector3(0, -0.06, 0));
-    if (c.static) {
+    if (c.static && c.static.pose === 'sit') {
+      // seated human shape: the head is far below 84% of the standing height
+      dist = THREE.MathUtils.clamp(c.static.h * 0.42, 0.6, 1.8);
+      target = head.clone().add(new THREE.Vector3(0, -0.04, 0));
+    } else if (c.static) {
       const h = c.static.h;
       dist = THREE.MathUtils.clamp(h * (c.static.pose === 'seat' ? 1.5 : 0.42), 0.6, 1.8);
       target = c.group.localToWorld(new THREE.Vector3(0, c.static.baseY + h * (c.static.pose === 'seat' ? 0.55 : 0.84), 0));

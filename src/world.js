@@ -19,6 +19,7 @@ const CARD_W = 0.063, CARD_H = 0.088, CARD_T = 0.0011;
 const CENTER = new V3(0, 0.86, 0);
 const UP = new V3(0, 1, 0);
 const DEFAULT_PITCH = -0.45;
+const EYE_HEIGHT = 1.34; // first-person eye height, the same whoever you play
 // first person, in character space: where your face-up cards float (low, just
 // above the table edge, so you look down to check them), and where your
 // invisible left hand sits behind them
@@ -549,7 +550,9 @@ export class World {
     spot.target.position.set(0, 0, 0);
     spot.castShadow = true;
     spot.shadow.mapSize.set(2048, 2048);
-    spot.shadow.camera.near = 0.3; spot.shadow.camera.far = 4;
+    // far enough to reach every corner of the room: a shorter range left a
+    // thin dashed dark ring on the floor where the shadow map ended
+    spot.shadow.camera.near = 0.3; spot.shadow.camera.far = 8;
     spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.012;
     spot.shadow.radius = 5;
     s.add(spot, spot.target);
@@ -1360,7 +1363,10 @@ export class World {
       } else if (this.dead) {
         eye = this.ghostEye;                        // watch from where you sat
       } else {
-        eye = c ? c.getEye(new V3()) : this.frames[this.me].localToWorld(new V3(0, 1.36, SEAT_R - 0.05));
+        // the same standard eye height for every character (your own body is
+        // invisible anyway); leaning in to lay cards moves you a little forward
+        const lean = c ? c.lean : 0;
+        eye = this.frames[this.me].localToWorld(new V3(0, EYE_HEIGHT - lean * 0.03, SEAT_R - 0.04 - lean * 0.1));
         eye.addScaledVector(dir, 0.05);
       }
       const falling = this.dead && t < this.followHeadUntil;

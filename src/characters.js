@@ -53,6 +53,167 @@ const RIGS = {
   },
 };
 const SEAT_TOP = 0.535;
+
+/** Model-space points of all meshes, plus their bounds (y up). */
+function measure(model) {
+  model.updateWorldMatrix(true, true);
+  const inv = model.matrixWorld.clone().invert();
+  const meshes = [];
+  model.traverse((o) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
+  const v = new V3(), pts = [];
+  const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (const o of meshes) {
+    const m = inv.clone().multiply(o.matrixWorld);
+    const p = o.geometry.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k).applyMatrix4(m);
+      pts.push(v.x, v.y, v.z);
+      b.minX = Math.min(b.minX, v.x); b.maxX = Math.max(b.maxX, v.x);
+      b.minY = Math.min(b.minY, v.y); b.maxY = Math.max(b.maxY, v.y);
+      b.minZ = Math.min(b.minZ, v.z); b.maxZ = Math.max(b.maxZ, v.z);
+    }
+  }
+  b.H = b.maxY - b.minY; b.cx = (b.minX + b.maxX) / 2; b.cz = (b.minZ + b.maxZ) / 2;
+  return { meshes, inv, pts, b };
+}
+
+/** Apply fn(vertexInModelSpace, normalInModelSpace) to every vertex of the model. */
+function deform(model, meshes, inv, fn) {
+  const v = new V3(), n = new V3();
+  for (const o of meshes) {
+    const g = o.geometry;
+    const m = inv.clone().multiply(o.matrixWorld), mi = m.clone().invert();
+    const nm = new THREE.Matrix3().getNormalMatrix(m), nmi = new THREE.Matrix3().getNormalMatrix(mi);
+    const p = g.attributes.position, nr = g.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k).applyMatrix4(m);
+      if (nr) n.fromBufferAttribute(nr, k).applyMatrix3(nm);
+      if (!fn(v, nr ? n : null)) continue;
+      v.applyMatrix4(mi);
+      p.setXYZ(k, v.x, v.y, v.z);
+      if (nr) { n.applyMatrix3(nmi).normalize(); nr.setXYZ(k, n.x, n.y, n.z); }
+    }
+    p.needsUpdate = true;
+    if (nr) nr.needsUpdate = true;
+    g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+}
+
+const smooth01 = (e0, e1, x) => { const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+/**
+ * Procedural sitting for meshes without a skeleton: thighs swing forward 90deg
+ * at the hips, shins swing back down at the knees (soft blend around both
+ * joints). The model faces +z, y is up. hip/knee are fractions of the height.
+ * Returns the hip height (model units) so the model can be put on the stool.
+ */
+function sitDown(model, hip = 0.48, knee = 0.26) {
+  const { meshes, inv, pts, b } = measure(model);
+  const H = b.H, hipY = b.minY + hip * H, kneeY = b.minY + knee * H;
+  // legs stay within the hips' width (hanging arms are further out)
+  let hipHalf = 0;
+  for (let i = 0; i < pts.length; i += 3) {
+    const y = pts[i + 1];
+    if (y > hipY - 0.06 * H && y < hipY + 0.02 * H) hipHalf = Math.max(hipHalf, Math.abs(pts[i] - b.cx));
+  }
+  if (!hipHalf) hipHalf = 0.12 * H;
+  const zone = 0.05 * H;
+  const hipPivot = new V3(0, hipY, b.cz);
+  const kneeFull = new V3(0, kneeY, b.cz).sub(hipPivot).applyAxisAngle(new V3(1, 0, 0), -Math.PI / 2).add(hipPivot);
+  const X = new V3(1, 0, 0);
+  deform(model, meshes, inv, (v, n) => {
+    if (v.y > hipY + zone || Math.abs(v.x - b.cx) > hipHalf * 1.08) return false;
+    const wHip = smooth01(hipY + zone, hipY - zone, v.y);
+    const wKnee = smooth01(kneeY + zone, kneeY - zone, v.y);
+    if (wHip <= 0) return false;
+    // thigh forward (with the knee), then the shin back down around the moved knee
+    const a1 = -Math.PI / 2 * wHip, a2 = Math.PI / 2 * wKnee;
+    v.sub(hipPivot).applyAxisAngle(X, a1).add(hipPivot);
+    if (n) n.applyAxisAngle(X, a1);
+    if (wKnee > 0) {
+      const kneeNow = new V3(v.x, kneeFull.y, kneeFull.z);
+      v.sub(kneeNow).applyAxisAngle(X, a2).add(kneeNow);
+      if (n) n.applyAxisAngle(X, a2);
+    }
+    return true;
+  });
+  return { hipY, minY: b.minY, H, cz: b.cz };
+}
+
+/**
+ * A tiny procedural "rig" for meshes exported in a T-pose without a skeleton:
+ * finds the shoulders from the mesh itself and swings everything outside the
+ * torso down around them, blending over a short zone so the shoulder bends
+ * instead of tearing. Works in the model's own space (y up, arms along x).
+ */
+function lowerArms(model, degrees = 78) {
+  model.updateWorldMatrix(true, true);
+  const inv = model.matrixWorld.clone().invert();
+  const meshes = [];
+  model.traverse((o) => { if (o.isMesh && o.geometry.attributes.position) meshes.push(o); });
+  // measure in model space
+  const v = new V3();
+  const pts = [];
+  for (const o of meshes) {
+    const m = inv.clone().multiply(o.matrixWorld);
+    const p = o.geometry.attributes.position;
+    for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(m); pts.push(v.x, v.y, v.z); }
+  }
+  let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pts.length; i += 3) {
+    minX = Math.min(minX, pts[i]); maxX = Math.max(maxX, pts[i]);
+    minY = Math.min(minY, pts[i + 1]); maxY = Math.max(maxY, pts[i + 1]);
+    minZ = Math.min(minZ, pts[i + 2]); maxZ = Math.max(maxZ, pts[i + 2]);
+  }
+  const H = maxY - minY, cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  // torso width at the hips (arms are far above there)
+  let hip = 0;
+  for (let i = 0; i < pts.length; i += 3) {
+    const y = (pts[i + 1] - minY) / H;
+    if (y > 0.4 && y < 0.52) hip = Math.max(hip, Math.abs(pts[i] - cx));
+  }
+  if (!hip) hip = 0.12 * H;
+  const shoulder = Math.min(hip * 1.25, 0.2 * H);
+  // arm height: where the far-out vertices are
+  const armYs = [];
+  for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - cx) > shoulder + 0.12 * H) armYs.push(pts[i + 1]);
+  if (armYs.length < 4) return false; // arms already down
+  armYs.sort((a, b) => a - b);
+  const armY = armYs[armYs.length >> 1];
+  const zone = 0.07 * H;
+  const rad = THREE.MathUtils.degToRad(degrees);
+  const smooth = (e0, e1, x) => { const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const n = new V3(), q = new Q(), Z = new V3(0, 0, 1);
+  for (const o of meshes) {
+    const g = o.geometry;
+    const m = inv.clone().multiply(o.matrixWorld), mi = m.clone().invert();
+    const rotM = new THREE.Matrix3().getNormalMatrix(m), rotMi = new THREE.Matrix3().getNormalMatrix(mi);
+    const p = g.attributes.position, nr = g.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k).applyMatrix4(m);
+      const dx = v.x - cx, ax = Math.abs(dx);
+      if (ax <= shoulder) continue;
+      // only the arm: near arm height close to the body, anything further out
+      const nearArm = Math.abs(v.y - armY) < zone * 1.6 || ax > shoulder + 0.1 * H;
+      if (!nearArm || v.y < minY + 0.45 * H) continue;
+      const w = smooth(shoulder, shoulder + zone, ax);
+      if (w <= 0) continue;
+      const side = Math.sign(dx);
+      q.setFromAxisAngle(Z, -side * rad * w);
+      const pivot = new V3(cx + side * shoulder, armY, v.z);
+      v.sub(pivot).applyQuaternion(q).add(pivot).applyMatrix4(mi);
+      p.setXYZ(k, v.x, v.y, v.z);
+      if (nr) {
+        n.fromBufferAttribute(nr, k).applyMatrix3(rotM).applyQuaternion(q).applyMatrix3(rotMi).normalize();
+        nr.setXYZ(k, n.x, n.y, n.z);
+      }
+    }
+    p.needsUpdate = true;
+    if (nr) nr.needsUpdate = true;
+    g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+  return true;
+}
 const isLeft = (name) => /left|_l_/i.test(name);
 
 function findBone(root, re) {
@@ -177,6 +338,12 @@ export class ModelCharacter {
 
   // ------------------------------------------------------------------ setup
   setup(model) {
+    // parts the roster wants gone (e.g. Guts's sword)
+    if (this.entry.hide) {
+      const drop = [];
+      model.traverse((o) => { if (o.isMesh && this.entry.hide.includes(o.name)) drop.push(o); });
+      drop.forEach((o) => o.removeFromParent());
+    }
     model.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -297,27 +464,47 @@ export class ModelCharacter {
       o.parent.add(m);
       o.removeFromParent();
     }
+    // T-posed exports: bring the arms down to the sides
+    if (e.tpose) lowerArms(model, typeof e.tpose === 'number' ? e.tpose : 78);
+    let seat = null;
+    if (pose === 'sit') seat = sitDown(model, e.hip || 0.48, e.knee || 0.26); // bend at hips and knees
     model.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(model, true);
     const size = box.getSize(new V3());
-    const s = (e.height || 1.8) / Math.max(size.y, 1e-6);
-    model.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    const cx = (box.min.x + box.max.x) / 2;
+    let s, h, baseY, headY, chestY;
+    if (seat) {
+      // standing height decides the scale; the hips rest on the stool
+      s = (e.height || 1.8) / Math.max(seat.H, 1e-6);
+      model.position.set(-cx, -seat.hipY, -seat.cz + 0.06 / s);
+      baseY = SEAT_TOP + 0.02;
+      const above = (box.max.y - seat.hipY) * s; // seat to top of the head
+      h = seat.H * s;
+      headY = baseY + above - 0.07 * h;
+      chestY = baseY + above * 0.45;
+    } else {
+      s = (e.height || 1.8) / Math.max(size.y, 1e-6);
+      model.position.set(-cx, -box.min.y, -(box.min.z + box.max.z) / 2);
+      h = size.y * s;
+      baseY = pose === 'seat' ? SEAT_TOP : 0;
+      headY = baseY + h * (pose === 'stand' ? 0.9 : 0.8);
+      chestY = baseY + h * 0.5;
+    }
     holder.scale.setScalar(s);
     this.wrap.add(holder);
     this.holder = holder;
-    const h = size.y * s, depth = size.z * s;
-    const baseY = pose === 'seat' ? SEAT_TOP : 0;
+    const depth = size.z * s;
     this.static = {
       pose, h, baseY,
       baseZ: pose === 'stand' ? 0.05 : 0,
       yaw0: THREE.MathUtils.degToRad(e.yaw || 0),
-      head: new V3(0, baseY + h * (pose === 'stand' ? 0.9 : 0.8), Math.min(depth * 0.35, 0.12)),
+      head: new V3(0, headY, seat ? 0.06 : Math.min(depth * 0.35, 0.12)),
     };
     this.hidesStool = pose === 'stand';
     this.wrap.position.set(0, baseY, this.static.baseZ);
     this.wrap.rotation.set(0, this.static.yaw0, 0);
     // cards float in front of the body, backs to the table
-    this.fan.position.set(0, Math.max(0.94, baseY + h * 0.5), 0.3);
+    this.fan.position.set(0, Math.max(0.94, chestY), 0.3);
     this.fan.rotation.set(-0.25, 0, 0);
     this.baseQuat = this.wrap.quaternion.clone();
     this.ready = true;
