@@ -110,7 +110,9 @@ export function rugTexture() {
   g.fillStyle = '#4a1420'; g.fillRect(0, 0, 512, 512);
   g.translate(256, 256);
   const ring = (r, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); };
-  ring(246, 14, '#c79a4b'); ring(226, 4, '#1c0a10'); ring(208, 22, '#7a2231'); ring(150, 3, '#c79a4b');
+  // (no thin near-black ring: seen flat from a seat it broke up into a dotted
+  // black line around the table)
+  ring(246, 14, '#c79a4b'); ring(208, 22, '#7a2231'); ring(150, 3, '#c79a4b');
   for (let i = 0; i < 24; i++) {
     g.rotate(Math.PI / 12);
     g.fillStyle = '#c79a4b';
