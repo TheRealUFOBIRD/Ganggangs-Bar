@@ -24,6 +24,7 @@ const EYE_HEIGHT = 1.34; // first-person eye height, the same whoever you play
 // above the table edge, so you look down to check them), and where your
 // invisible left hand sits behind them
 const FAN_SPOT = new V3(0.0, 0.85, 0.24); // lower and closer, so the shots on the table stay visible
+const FAN_SPOT_TURN = new V3(0.0, 0.97, 0.16); // your turn: raised and closer to pick cards (only you see your fan)
 const HOLD_SPOT = new V3(0.0, 1.0, 0.48); // behind the cards, fingers up their backs
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -971,8 +972,10 @@ export class World {
   setRemoteLook(c, yaw, pitch) { if (this.charAt[c] && c !== this.me) this.charAt[c].setAngles(yaw, pitch); }
   clearLook(c) { if (this.charAt[c] && c !== this.me) this.charAt[c].angles = null; }
 
-  setTurn(c) {
+  /** cardTurn: false while c is picking a shot (your cards then stay low, out of the way). */
+  setTurn(c, cardTurn = true) {
     this.turnChair = c;
+    this.cardTurn = cardTurn;
     for (const ch of this.chars) if (ch) ch.look.copy(c >= 0 ? this.headPos(c) : CENTER);
     // whoever is thinking studies their own cards
     if (c >= 0 && this.charAt[c]) this.charAt[c].fan.getWorldPosition(this.charAt[c].look);
@@ -1400,7 +1403,10 @@ export class World {
     // ------------------------------------------- your cards and glasses
     const meChar = this.me >= 0 ? this.charAt[this.me] : null;
     if (this.myFan.visible) {
-      const anchor = meChar ? meChar.group.localToWorld(FAN_SPOT.clone()) : this.frames[this.me].localToWorld(new V3(0, FAN_SPOT.y, SEAT_R - FAN_SPOT.z));
+      // on your turn the fan eases up and towards you
+      this.fanTurnT = lerp(this.fanTurnT || 0, this.turnChair === this.me && this.cardTurn ? 1 : 0, damp(6, dt));
+      const spot = FAN_SPOT.clone().lerp(FAN_SPOT_TURN, this.fanTurnT);
+      const anchor = meChar ? meChar.group.localToWorld(spot) : this.frames[this.me].localToWorld(new V3(0, spot.y, SEAT_R - spot.z));
       this.myFan.position.lerp(anchor, damp(14, dt));
       this.myFan.lookAt(this.camera.position);
     }

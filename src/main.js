@@ -659,7 +659,7 @@ const handlers = {
   },
 
   async choose(ev) {
-    world.setTurn(chairOf(ev.seat));
+    world.setTurn(chairOf(ev.seat), false);
     if (ev.seat !== G.me || !ev.ms) {
       announce(`${nameOf(ev.seat)} ${ev.seat === G.me ? 'pick' : 'picks'} a shot`, 'One of them is spiked…', 'warn');
       return;
