@@ -519,6 +519,15 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 #menu .brand-bar { justify-content: center; margin: 0; }
 #menu .menu-panel { margin: auto 0; animation: menu-in .35s ease-out; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+/* table lobby: centred on screen, wider with more breathing room */
+#lobby.screen { justify-content: center; }
+#lobby .lobby-panel { width: min(640px, 100%); padding: 34px 38px 30px; animation: menu-in .35s ease-out; }
+#lobby .ticket { padding: 16px 20px; }
+#lobby .section-title { margin-top: 26px; margin-bottom: 12px; }
+#lobby .slots { gap: 8px; }
+#lobby .chars { gap: 10px; max-height: 340px; margin-bottom: 24px; }
+#lobby #host-controls { gap: 12px; }
+@media (max-width: 860px) { #lobby .lobby-panel { padding: 24px 20px; } }
 /* first visit: only the bar, the title and a prompt */
 #menu .press-start { display: none; }
 #menu.attract .menu-panel { display: none; }
