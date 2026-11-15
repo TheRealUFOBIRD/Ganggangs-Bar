@@ -817,3 +817,18 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 .mm .opt-actions { margin-top: 22px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
 .mm .opt-actions .mm-cta-wrap { margin: 0; }
 .mm .opt-actions .link { align-self: center; }
+
+/* notifications ("Enter a lobby code first", ...): always readable, never over the menu panel */
+#ui .toast {
+  position: fixed; z-index: 60; left: 50%; top: auto; bottom: 34px; transform: translateX(-50%);
+  max-width: min(520px, 90vw); padding: 13px 22px 13px 20px; border-radius: 12px; border: 0;
+  background: rgba(22, 15, 11, 0.94);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px rgba(214, 168, 79, 0.55), inset 4px 0 0 #d6a84f, 0 14px 40px rgba(0, 0, 0, 0.6);
+  color: #fff3d6; font: 600 16px var(--cond); letter-spacing: 0.06em; text-align: center;
+  animation: toast-in .32s cubic-bezier(.2, 1.3, .4, 1);
+}
+body.in-game #ui .toast { top: 84px; bottom: auto; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.96); } }
+body.in-game #ui .toast { animation-name: toast-in-top; }
+@keyframes toast-in-top { from { opacity: 0; transform: translate(-50%, -14px) scale(0.96); } }
