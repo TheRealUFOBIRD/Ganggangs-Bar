@@ -606,10 +606,38 @@ export function exitSignTexture() {
   return tex(c);
 }
 
+/** Frosted door window lit from outside, with gold-leaf lettering. */
 export function frostedTexture() {
-  const [c, g] = mk(128, 256);
-  g.fillStyle = '#b8a07a'; g.fillRect(0, 0, 128, 256);
-  grain(g, 128, 256, 3000, 0.1);
-  g.fillStyle = '#5a3a1a'; g.font = `italic 700 22px ${SERIF}`; g.textAlign = 'center'; g.fillText('Bar', 64, 120);
-  return tex(c);
+  if (frostedTexture.cache) return frostedTexture.cache;
+  const [c, g] = mk(330, 410);
+  // warm light behind the glass: brightest in the middle
+  const glow = g.createRadialGradient(165, 190, 20, 165, 205, 300);
+  glow.addColorStop(0, '#e9d3a6'); glow.addColorStop(0.55, '#c9a874'); glow.addColorStop(1, '#8a6a42');
+  g.fillStyle = glow; g.fillRect(0, 0, 330, 410);
+  // frost: fine speckle and a few soft vertical streaks
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.02 + R() * 0.04})`;
+    g.fillRect(R() * 330, 0, 2 + R() * 10, 410);
+  }
+  grain(g, 330, 410, 14000, 0.05);
+  // gold leaf: "Ganggang's" on an arc, "BAR" below, thin border line
+  const gold = g.createLinearGradient(0, 120, 0, 290);
+  gold.addColorStop(0, '#f6dc94'); gold.addColorStop(0.5, '#c9962e'); gold.addColorStop(1, '#8f6418');
+  g.strokeStyle = 'rgba(120,80,20,0.55)'; g.lineWidth = 2; g.strokeRect(22, 22, 286, 366);
+  g.save(); g.translate(165, 330);
+  g.font = `italic 900 40px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const word = "Ganggang's", rad = 175, span = 1.05;
+  for (let i = 0; i < word.length; i++) {
+    const a = -Math.PI / 2 - span / 2 + span * (i + 0.5) / word.length;
+    g.save(); g.rotate(a + Math.PI / 2); g.translate(0, -rad);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(60,35,10,0.7)'; g.strokeText(word[i], 0, 0);
+    g.fillStyle = gold; g.fillText(word[i], 0, 0);
+    g.restore();
+  }
+  g.restore();
+  g.font = `700 46px ${COND}`; g.textAlign = 'center';
+  if ('letterSpacing' in g) g.letterSpacing = '14px';
+  g.lineWidth = 4; g.strokeStyle = 'rgba(60,35,10,0.7)'; g.strokeText('BAR', 172, 268);
+  g.fillStyle = gold; g.fillText('BAR', 172, 268);
+  return (frostedTexture.cache = tex(c));
 }

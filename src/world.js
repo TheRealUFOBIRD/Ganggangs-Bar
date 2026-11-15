@@ -291,16 +291,55 @@ export class World {
     const oxblood = std({ map: T.leatherTexture('#4e1220'), roughness: 0.45 });
 
     // ------------------------------------------------ front wall (z = 3.4)
-    // door with frosted window, brass handle and an exit sign
+    // entrance door: panelled oak in a moulded frame, framed frosted window with
+    // glazing bars, brass lever handle and kick plate, iron hinges, threshold.
+    // (local +z faces the room; the wood is tagged, so Ultra adds its PBR maps)
     const door = new THREE.Group(); door.position.set(-1.3, 0, 3.36); door.rotation.y = Math.PI;
-    add(new THREE.BoxGeometry(1.1, 2.3, 0.08), darkWood, 0, 1.15, 0, door);
-    add(new THREE.BoxGeometry(0.94, 2.16, 0.05), std({ color: 0x2a160d, roughness: 0.5 }), 0, 1.08, 0.04, door);
-    add(new THREE.PlaneGeometry(0.6, 0.8), std({ map: T.frostedTexture(), roughness: 0.2, emissive: 0xffc488, emissiveIntensity: 0.25 }), 0, 1.55, 0.068, door);
-    add(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 10), brass, 0.36, 1.05, 0.1, door);
+    const doorWood = std({ map: T.woodTexture('#4a2a17', '#170b05', 3, [1, 1]), roughness: 0.42 });
+    const frameWood = std({ map: T.woodTexture('#2c180e', '#0d0603', 2, [1, 2]), roughness: 0.5 });
+    const moulding = std({ map: T.woodTexture('#3a2112', '#120804', 2, [1, 1]), roughness: 0.38 });
+    const agedBrass = std({ color: 0xb8913f, roughness: 0.32, metalness: 1 });
+    const iron = std({ color: 0x1b1917, roughness: 0.55, metalness: 0.6 });
+    const box = (w, h, d, mat, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, door); m.castShadow = true; return m; };
+    // dark opening behind the leaf (reads as depth), frame and cap moulding
+    box(1.0, 2.24, 0.02, std({ color: 0x050405, roughness: 1 }), 0, 1.12, -0.03);
+    for (const x of [-0.525, 0.525]) box(0.09, 2.33, 0.08, frameWood, x, 1.165, 0.005);
+    box(1.14, 0.1, 0.08, frameWood, 0, 2.355, 0.005);
+    box(1.24, 0.035, 0.1, moulding, 0, 2.42, 0.012);
+    // the leaf
+    box(0.96, 2.2, 0.045, doorWood, 0, 1.1, 0.0125);
+    const frameAround = (cx, cy, w, h, t, z) => {
+      box(w + t * 2, t, 0.014, moulding, cx, cy + h / 2 + t / 2, z);
+      box(w + t * 2, t, 0.014, moulding, cx, cy - h / 2 - t / 2, z);
+      box(t, h, 0.014, moulding, cx - w / 2 - t / 2, cy, z);
+      box(t, h, 0.014, moulding, cx + w / 2 + t / 2, cy, z);
+    };
+    // two raised panels below
+    for (const x of [-0.2, 0.2]) {
+      box(0.3, 0.62, 0.012, doorWood, x, 0.52, 0.041);   // panel
+      box(0.22, 0.54, 0.01, doorWood, x, 0.52, 0.051);   // raised field
+      frameAround(x, 0.52, 0.3, 0.62, 0.022, 0.042);
+    }
+    box(0.9, 0.028, 0.014, moulding, 0, 1.0, 0.042);     // middle rail moulding
+    // window: frosted glass, framed, split into four panes
+    add(new THREE.PlaneGeometry(0.66, 0.82), std({ map: T.frostedTexture(), emissiveMap: T.frostedTexture(), emissive: 0xffc488, emissiveIntensity: 0.32, roughness: 0.15 }), 0, 1.58, 0.0352, door);
+    frameAround(0, 1.58, 0.66, 0.82, 0.04, 0.044);
+    box(0.016, 0.82, 0.012, moulding, 0, 1.58, 0.041);   // glazing bars
+    box(0.66, 0.016, 0.012, moulding, 0, 1.58, 0.041);
+    // brass: kick plate, lever handle on a backplate, keyhole
+    box(0.86, 0.17, 0.004, agedBrass, 0, 0.115, 0.037);
+    box(0.05, 0.22, 0.008, agedBrass, 0.38, 1.02, 0.039);
+    const neck = add(new THREE.CylinderGeometry(0.011, 0.013, 0.035, 12), agedBrass, 0.38, 1.07, 0.058, door); neck.rotation.x = Math.PI / 2;
+    const lever = add(new THREE.CylinderGeometry(0.009, 0.01, 0.12, 12), agedBrass, 0.33, 1.07, 0.074, door); lever.rotation.z = Math.PI / 2; lever.castShadow = true;
+    add(new THREE.SphereGeometry(0.011, 12, 10), agedBrass, 0.27, 1.07, 0.074, door);
+    box(0.008, 0.022, 0.004, iron, 0.38, 0.96, 0.044);
+    // iron hinges on the hinge side, metal threshold
+    for (const y of [0.25, 1.1, 1.95]) box(0.026, 0.11, 0.012, iron, -0.475, y, 0.034);
+    box(1.1, 0.015, 0.12, iron, 0, 0.0075, 0.03);
     // exit sign: the text only on the front face (box faces: +x, -x, +y, -y, +z front, -z)
     const signText = std({ map: T.exitSignTexture(), emissive: 0xffffff, emissiveMap: T.exitSignTexture(), emissiveIntensity: 1.6 });
     const signSide = std({ color: 0x1f6b3a, emissive: 0x2fbf6a, emissiveIntensity: 0.35, roughness: 0.5 });
-    add(new THREE.BoxGeometry(0.5, 0.18, 0.06), [signSide, signSide, signSide, signSide, signText, signSide], 0, 2.48, 0.03, door);
+    add(new THREE.BoxGeometry(0.5, 0.18, 0.06), [signSide, signSide, signSide, signSide, signText, signSide], 0, 2.56, 0.03, door);
     this.scene.add(door);
     // coat rack
     const rack = new THREE.Group(); rack.position.set(-2.4, 0, 3.05);
