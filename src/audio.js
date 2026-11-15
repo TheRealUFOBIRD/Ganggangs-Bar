@@ -53,7 +53,7 @@ export class Sfx {
 
   /** Recorded sounds (assets/sfx). Until one has loaded, the synth version plays. */
   sampleFiles() {
-    const files = { liar: 'assets/sfx/liar.mp3' };
+    const files = { liar: 'assets/sfx/liar.mp3', outta: 'assets/sfx/outta-cards.mp3' };
     CAUGHT_LINES.forEach((f, i) => { files[`caught${i}`] = `assets/sfx/caught/${f}.mp3`; });
     WRONG_LINES.forEach((f, i) => { files[`wrong${i}`] = `assets/sfx/wrong/${f}.mp3`; });
     DIED_LINES.forEach((f, i) => { files[`died${i}`] = `assets/sfx/died/${f}.mp3`; });
@@ -93,18 +93,30 @@ export class Sfx {
    * pos: world position of the speaker's head (null = your own voice, centred).
    */
   claim(count, rank, pos = null) {
-    if (!this.on || !this.ensure()) return;
+    if (!this.on || !this.ensure()) return 0;
     this.sample(`claim${count}${rank}`, VOICE, pos);
+    return this.after(`claim${count}${rank}`, 0, 0.8);
+  }
+
+  /** Seconds until clip `name`, started at `delay`, has finished (+ a short gap). */
+  after(name, delay, fallback = 1.5) {
+    const buf = this.samples && this.samples[name];
+    return delay + (buf ? buf.duration : fallback) + 0.2;
+  }
+
+  /** "Huh, I'm outta cards" from whoever just laid their last cards. Returns when it ends. */
+  outOfCards(pos = null, delay = 0) {
+    if (!this.on || !this.ensure()) return delay;
+    this.sample('outta', VOICE, pos, delay);
+    return this.after('outta', delay);
   }
 
   /**
    * Someone laid 3 cards at once: another player remarks on it (index picked by
-   * the server), once the claim has been said. pos: that player's head (null = you).
+   * the server), after `delay` seconds. pos: that player's head (null = you).
    */
-  threeCards(index, count, rank, pos = null) {
+  threeCards(index, pos = null, delay = 0) {
     if (!this.on || !this.ensure()) return;
-    const claimBuf = this.samples && this.samples[`claim${count}${rank}`];
-    const delay = (claimBuf ? claimBuf.duration : 0.8) + 0.2;
     this.sample(`three${index % THREE_LINES.length}`, VOICE, pos, delay);
   }
 

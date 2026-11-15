@@ -619,8 +619,11 @@ const handlers = {
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
     bubble(ev.seat, claim);
-    sfx.claim(ev.count, G.tableRank, voiceFrom(ev.seat)); // "2 Queens", from whoever laid them
-    if (ev.quip) sfx.threeCards(ev.quip.line, ev.count, G.tableRank, voiceFrom(ev.quip.seat)); // "Ain't no way", from another player
+    // voice lines in a row: "2 Queens" (whoever laid them), "Huh, I'm outta cards" (same
+    // player, if that was their last), "Ain't no way" (another player, after 3 cards)
+    let next = sfx.claim(ev.count, G.tableRank, voiceFrom(ev.seat));
+    if (ev.counts[ev.seat] === 0) next = sfx.outOfCards(voiceFrom(ev.seat), next);
+    if (ev.quip) sfx.threeCards(ev.quip.line, voiceFrom(ev.quip.seat), next);
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
     await world.playCards(c, ev.count);
