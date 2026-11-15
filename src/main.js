@@ -390,6 +390,8 @@ function pickGlass(i) {
 
 $('btn-play').onclick = playSelected;
 $('btn-liar').onclick = callLiar;
+// in-game buttons give the focus back after a click, so no key can trigger them later
+for (const id of ['btn-play', 'btn-liar']) $(id).addEventListener('click', (e) => e.currentTarget.blur());
 $('btn-back').onclick = () => { show('end', false); G = null; if (lobby) { renderLobby(); screen('lobby'); } else screen('menu'); };
 
 // ---------------------------------------------------------- settings
@@ -522,6 +524,10 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (menuOpen || e.target.tagName === 'INPUT') return;
+  // a game button keeps keyboard focus after a click: Space / Enter would then
+  // "press" it again (e.g. a LIAR call nobody meant). Keys are handled below only.
+  if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.preventDefault();
+  if (e.repeat) return; // holding a key must not fire it again
   const k = e.key.toLowerCase();
   if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
   if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
@@ -601,7 +607,9 @@ const handlers = {
     world.setTurn(chairOf(ev.seat));
     refreshTags();
     if (ev.mustCall) {
-      announce(`${nameOf(ev.seat)} ${ev.seat === G.me ? 'are' : 'is'} the last one holding cards`, 'Forced to call liar', 'warn');
+      // everyone else is out of cards: the game calls liar for this player (server, after ~2 s)
+      announce(ev.seat === G.me ? 'You are the last one holding cards' : `${nameOf(ev.seat)} is the last one holding cards`,
+        ev.seat === G.me ? 'The game calls liar for you' : 'Forced to call liar', 'warn');
       G.myTurn = false;
     } else if (ev.seat === G.me) {
       G.myTurn = true;
