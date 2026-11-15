@@ -463,6 +463,7 @@ const toggles = {
   musicVol: Number(store.get('gg-music-vol', '50')),
   sens: Number(store.get('gg-sens', '5')),
   quality: store.get('gg-quality', 'high'),
+  aa: store.get('gg-aa', 'off'),
 };
 const mouseSens = () => MOUSE_SENS * (0.25 + toggles.sens * 0.15); // 1..10, 5 = default
 
@@ -471,6 +472,7 @@ function applySettings() {
   sfx.volume = toggles.soundVol / 100;
   if (radio) { radio.setVolume(toggles.musicVol / 100); radio.setOn(toggles.music); }
   if (world) world.setQuality(toggles.quality);
+  if (world) world.setAntialias(toggles.aa === 'on');
   $('opt-music').checked = toggles.music;
   $('opt-sound').checked = toggles.sound;
   $('opt-music-vol').value = toggles.musicVol;
@@ -480,6 +482,7 @@ function applySettings() {
   $('opt-music-vol').disabled = !toggles.music;
   $('opt-sound-vol').disabled = !toggles.sound;
   for (const b of document.querySelectorAll('[data-quality]')) b.classList.toggle('on', b.dataset.quality === toggles.quality);
+  for (const b of document.querySelectorAll('[data-aa]')) b.classList.toggle('on', b.dataset.aa === toggles.aa);
 }
 const saveSetting = (key, storeKey, value) => { toggles[key] = value; store.set(storeKey, typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); applySettings(); };
 $('opt-music').onchange = (e) => saveSetting('music', 'gg-music', e.target.checked);
@@ -489,6 +492,7 @@ $('opt-sound-vol').oninput = (e) => saveSetting('soundVol', 'gg-sound-vol', Numb
 $('opt-sound-vol').onchange = () => sfx.play('select');
 $('opt-sens').oninput = (e) => saveSetting('sens', 'gg-sens', Number(e.target.value));
 for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { saveSetting('quality', 'gg-quality', b.dataset.quality); sfx.play('click'); };
+for (const b of document.querySelectorAll('[data-aa]')) b.onclick = () => { saveSetting('aa', 'gg-aa', b.dataset.aa); sfx.play('click'); };
 
 // ----------------------------------------------------- options menu (Esc)
 let menuOpen = false;

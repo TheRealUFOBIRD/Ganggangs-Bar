@@ -1045,6 +1045,9 @@ export class World {
     onProgress(1);
   }
 
+  /** Options menu: FXAA on the final image. */
+  setAntialias(on) { this.post.setAntialias(on); }
+
   /** 'low' | 'high' | 'ultra' (ultra: PBR surfaces, area lights, sharper shadows, finer AO) */
   setQuality(q) {
     this.quality = q;

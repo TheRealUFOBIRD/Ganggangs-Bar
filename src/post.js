@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const LensShader = {
@@ -89,11 +90,19 @@ export function createPost(renderer, scene, camera) {
   const lens = new ShaderPass(LensShader);
   composer.addPass(lens);
   composer.addPass(new OutputPass());
+  // optional anti-aliasing (options menu): FXAA on the final, tone-mapped image
+  const fxaa = new ShaderPass(FXAAShader);
+  fxaa.enabled = false;
+  composer.addPass(fxaa);
 
   return {
-    composer, gtao, bloom, lens,
+    composer, gtao, bloom, lens, fxaa,
     uniforms: lens.uniforms,
-    setSize(w, h, pr) { composer.setPixelRatio(pr); composer.setSize(w, h); },
+    setSize(w, h, pr) {
+      composer.setPixelRatio(pr); composer.setSize(w, h);
+      fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+    },
+    setAntialias(on) { fxaa.enabled = on; },
     /** 'low': no AO; 'high': AO; 'ultra': AO with more samples and a wider radius */
     setQuality(q) {
       gtao.enabled = q !== 'low';
