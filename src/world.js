@@ -747,13 +747,13 @@ export class World {
     // at the plane's edges (a plain colour made a hard-edged square)
     const gc = document.createElement('canvas'); gc.width = 256; gc.height = 256;
     const gx = gc.getContext('2d');
-    gx.filter = 'blur(26px)';
+    // (the card covers the middle ~45%: the shape reaches well past its edges)
+    gx.filter = 'blur(22px)';
     gx.fillStyle = '#fff';
     gx.beginPath();
-    if (gx.roundRect) gx.roundRect(70, 66, 116, 124, 26); else gx.rect(70, 66, 116, 124);
+    if (gx.roundRect) gx.roundRect(46, 42, 164, 172, 40); else gx.rect(46, 42, 164, 172);
     gx.fill();
-    const glowTex = new THREE.CanvasTexture(gc);
-    glowTex.colorSpace = THREE.SRGBColorSpace;
+    const glowTex = new THREE.CanvasTexture(gc); // linear: keeps the soft falloff bright
     this.haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   }
 
@@ -1184,7 +1184,7 @@ export class World {
         card.quaternion.slerpQuaternions(q0, q1, t);
         card.scale.setScalar(lerp(1, 1.55, t));
       }, ease.back);
-      const halo = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 2.3, CARD_H * 2.1), this.haloMat.clone());
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 2.6, CARD_H * 2.3), this.haloMat.clone());
       halo.material.color.copy(color).multiplyScalar(0.9);
       halo.material.opacity = 0;
       halo.position.copy(p1).addScaledVector(toCam, -0.012);
@@ -1192,7 +1192,7 @@ export class World {
       halo.userData.noAO = true;
       this.scene.add(halo);
       this.halos.push(halo);
-      tween(0.3, (t) => { halo.material.opacity = t * 0.55; });
+      tween(0.3, (t) => { halo.material.opacity = t * 0.9; });
     }));
     this.flash(truth ? 0x7dffb0 : 0xff4a4a, 1.6);
   }
