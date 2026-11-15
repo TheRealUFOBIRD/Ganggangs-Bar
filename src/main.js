@@ -199,7 +199,6 @@ function renderLobby() {
   for (let i = 0; i < 4; i++) {
     const p = l.players[i];
     const li = el('li', p ? 'slot' : 'slot open');
-    li.append(el('span', 'slot-no', String(i + 1)));
     if (p) {
       const ch = CHARACTERS[p.char];
       li.style.setProperty('--c', ch.color);
