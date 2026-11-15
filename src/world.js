@@ -129,6 +129,9 @@ export class World {
       ...extra,
     });
     this.backMat = surfaceMat(art.back);
+    // cards lying on the table sit right under the lamp: a matte back (little
+    // gold-foil metal, weak reflections, a touch darker) so they don't shimmer
+    this.backMatTable = surfaceMat(art.back, { envMapIntensity: 0.9, metalness: 0.3, bumpScale: 0.8, color: new THREE.Color(0.86, 0.86, 0.86) });
     // Face-up cards (revealed, and lying on the pile) sit right under the table
     // lamp: matte paper with a darker base colour, so they read instead of glare.
     this.faceMats = {};
@@ -155,7 +158,7 @@ export class World {
   }
 
   cardMats(rank) {
-    return [this.backMat, rank ? this.faceMats[rank] : this.backMat, this.edgeMat];
+    return [this.backMatTable, rank ? this.faceMats[rank] : this.backMatTable, this.edgeMat];
   }
 
   makeCard(rank) {
@@ -935,7 +938,8 @@ export class World {
     // each player only sees their own copy.
     // white felt print; colour below 1 so the lamp doesn't push it into bloom
     this.tableText = new THREE.Mesh(new THREE.PlaneGeometry(T.TABLE_TEXT.w, T.TABLE_TEXT.h), new THREE.MeshStandardMaterial({
-      transparent: true, depthWrite: false, roughness: 0.95, metalness: 0, color: new THREE.Color(0.62, 0.62, 0.62),
+      // printed felt ink: muted warm cream, fully matte, so the lamp can't make it glow
+      transparent: true, depthWrite: false, roughness: 1, metalness: 0, envMapIntensity: 0, color: new THREE.Color(0.44, 0.41, 0.35),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
     this.tableText.rotation.x = -Math.PI / 2; // lying flat, top of the text toward the centre
