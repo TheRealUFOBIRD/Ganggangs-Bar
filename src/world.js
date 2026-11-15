@@ -405,8 +405,10 @@ export class World {
     const dart = new THREE.Group(); dart.position.set(-4.44, 1.72, 0.5); dart.rotation.y = L;
     add(new THREE.BoxGeometry(0.72, 0.78, 0.06), darkWood, 0, 0, 0, dart);
     for (const x of [-0.56, 0.56]) add(new THREE.BoxGeometry(0.36, 0.78, 0.03), darkWood, x, 0, 0.02, dart);
-    const board = add(new THREE.CylinderGeometry(0.23, 0.23, 0.04, 48), std({ map: T.dartboardTexture(), roughness: 0.85 }), 0, 0, 0.05, dart);
-    board.rotation.set(Math.PI / 2, Math.PI, 0);
+    // body: a short cylinder; face: a flat disc on its front (a disc maps the texture
+    // upright with the 20 on top; the cylinder's cap showed it turned a quarter)
+    add(new THREE.CylinderGeometry(0.23, 0.23, 0.04, 48), std({ color: 0x141012, roughness: 0.85 }), 0, 0, 0.05, dart).rotation.x = Math.PI / 2;
+    add(new THREE.CircleGeometry(0.23, 64), std({ map: T.dartboardTexture(), roughness: 0.85 }), 0, 0, 0.0705, dart);
     for (const [x, y] of [[0.03, 0.02], [-0.06, 0.1], [0.08, -0.07]]) {
       const d = new THREE.Group(); d.position.set(x, y, 0.07); d.rotation.set(-0.2, 0.15, 0);
       add(new THREE.CylinderGeometry(0.004, 0.002, 0.06, 6), chromeLike(), 0, 0, 0.03, d).rotation.x = Math.PI / 2;
