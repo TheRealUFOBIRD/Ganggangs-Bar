@@ -620,6 +620,7 @@ const handlers = {
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
     bubble(ev.seat, claim);
     sfx.claim(ev.count, G.tableRank, voiceFrom(ev.seat)); // "2 Queens", from whoever laid them
+    if (ev.quip) sfx.threeCards(ev.quip.line, ev.count, G.tableRank, voiceFrom(ev.quip.seat)); // "Ain't no way", from another player
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
     await world.playCards(c, ev.count);

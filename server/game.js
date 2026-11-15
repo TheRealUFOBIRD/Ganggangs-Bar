@@ -272,7 +272,13 @@ export class Game {
       this.last = { seat: cur, cards };
       // Bots sometimes give themselves away (and sometimes fake it).
       const tell = p.member.bot && Math.random() < (lying ? 0.42 : 0.1);
-      this.broadcast({ t: 'played', seat: cur, count: cards.length, counts: this.counts(), tell },
+      // 3 cards at once: another living player comments on it (same speaker and line for everyone)
+      let quip = null;
+      if (cards.length === 3) {
+        const others = this.alive().filter((o) => o !== p);
+        if (others.length) quip = { seat: others[Math.floor(Math.random() * others.length)].seat, line: Math.floor(Math.random() * 1000) };
+      }
+      this.broadcast({ t: 'played', seat: cur, count: cards.length, counts: this.counts(), tell, quip },
         (o) => (o === p ? { hand: p.hand } : {}));
       await this.sleep(1900);
       cur = this.nextSeat(cur);

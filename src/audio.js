@@ -86,12 +86,17 @@ export class Sfx {
   claim(count, rank, pos = null) {
     if (!this.on || !this.ensure()) return;
     this.sample(`claim${count}${rank}`, VOICE, pos);
-    // laying 3 at once: a random remark from the same seat, once the claim has been said
-    if (count === 3) {
-      const claimBuf = this.samples && this.samples[`claim${count}${rank}`];
-      const delay = (claimBuf ? claimBuf.duration : 0.8) + 0.2;
-      this.sample(`three${Math.floor(Math.random() * THREE_LINES.length)}`, VOICE, pos, delay);
-    }
+  }
+
+  /**
+   * Someone laid 3 cards at once: another player remarks on it (index picked by
+   * the server), once the claim has been said. pos: that player's head (null = you).
+   */
+  threeCards(index, count, rank, pos = null) {
+    if (!this.on || !this.ensure()) return;
+    const claimBuf = this.samples && this.samples[`claim${count}${rank}`];
+    const delay = (claimBuf ? claimBuf.duration : 0.8) + 0.2;
+    this.sample(`three${index % THREE_LINES.length}`, VOICE, pos, delay);
   }
 
   /** Narrator announcing the new table card, e.g. table('Q') says "Queen's table". Not spatial. */
