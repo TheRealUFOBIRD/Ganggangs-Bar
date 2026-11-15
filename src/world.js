@@ -998,7 +998,8 @@ export class World {
   setExpr(c, name, seconds) { if (this.charAt[c]) this.charAt[c].setExpr(name, seconds); }
 
   /** Your own cards (ranks), shown face up in your fan. */
-  setMyHand(ranks) {
+  /** pop: the little grow-in animation (for a new deal, not when cards leave the hand). */
+  setMyHand(ranks, pop = true) {
     this.myHand = ranks.slice();
     this.selected = new Set();
     const n = ranks.length;
@@ -1014,7 +1015,7 @@ export class World {
       fc.pivot.position.set((i - (n - 1) / 2) * 0.02, 0, i * 0.0035);
       fc.lift = 0; fc.glow = 0;
     });
-    if (n) {
+    if (n && pop) {
       const s0 = this.myFan.scale.x;
       tween(0.35, (t) => this.myFan.scale.setScalar(lerp(0.6, 1, t)), ease.back).then(() => this.myFan.scale.setScalar(s0 > 0 ? 1 : 1));
     }
@@ -1126,11 +1127,12 @@ export class World {
   }
 
   /** A chair slides `count` face-down cards onto the pile. */
-  async playCards(c, count) {
+  /** remaining: your hand after this play (your own cards only), shown right away. */
+  async playCards(c, count, remaining = null) {
     const actor = this.charAt[c];
     const fromMyFan = c === this.me && this.myFan.visible;
     const fanPos = fromMyFan ? this.myFan.getWorldPosition(new V3()) : null;
-    if (fromMyFan) this.myFan.visible = false;
+    if (remaining) this.setMyHand(remaining, false); // the rest of your hand stays up (hidden only when empty)
     if (actor) {
       // right hand picks from the fan, then stretches out over the table
       if (c !== this.me) actor.look.copy(CENTER);

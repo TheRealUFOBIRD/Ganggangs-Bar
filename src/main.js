@@ -627,8 +627,8 @@ const handlers = {
     if (ev.quip) sfx.threeCards(ev.quip.line, voiceFrom(ev.quip.seat), next);
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
-    await world.playCards(c, ev.count);
-    if (G && ev.seat === G.me) world.setMyHand(G.hand); // G is gone if you left meanwhile
+    // your own hand: the played cards leave it at once, the rest stays in view
+    await world.playCards(c, ev.count, ev.seat === G.me ? G.hand : null);
   },
 
   async called(ev) {
