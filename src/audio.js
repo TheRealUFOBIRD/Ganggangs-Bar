@@ -153,16 +153,27 @@ export class Sfx {
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
 
-  noise(dur, { gain = 0.2, freq = 2000, q = 1, delay = 0 } = {}) {
+  /**
+   * Filtered noise burst. attack (s): soft fade-in instead of a hard click;
+   * lowpass (Hz): cuts the hiss on top, so it sounds smooth rather than scratchy.
+   */
+  noise(dur, { gain = 0.2, freq = 2000, q = 1, delay = 0, attack = 0, lowpass = 0 } = {}) {
     const c = this.ctx, t0 = c.currentTime + delay;
     const len = Math.floor(c.sampleRate * dur);
+    const a = Math.floor(c.sampleRate * attack);
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    for (let i = 0; i < len; i++) {
+      const fadeIn = a ? Math.min(1, i / a) : 1;
+      const fadeOut = a ? Math.pow(1 - i / len, 2) : 1 - i / len;
+      d[i] = (Math.random() * 2 - 1) * fadeIn * fadeOut;
+    }
     const src = c.createBufferSource(); src.buffer = buf;
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
     const g = c.createGain(); g.gain.value = gain;
-    src.connect(f).connect(g).connect(this.master);
+    let out = src.connect(f);
+    if (lowpass) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lowpass; lp.Q.value = 0.5; out = out.connect(lp); }
+    out.connect(g).connect(this.master);
     src.start(t0);
   }
 
@@ -170,8 +181,9 @@ export class Sfx {
   play(name, pos = null) {
     if (!this.on || !this.ensure()) return;
     switch (name) {
-      case 'card': this.noise(0.09, { gain: 0.25, freq: 3200, q: 0.8 }); break;
-      case 'flip': this.noise(0.12, { gain: 0.3, freq: 1800, q: 1.2 }); this.tone(520, 0.08, { gain: 0.05 }); break;
+      // soft paper slide: low, gently faded noise (was a loud, hissy 3.2 kHz burst)
+      case 'card': this.noise(0.11, { gain: 0.09, freq: 1300, q: 0.6, attack: 0.015, lowpass: 2600 }); break;
+      case 'flip': this.noise(0.13, { gain: 0.1, freq: 1000, q: 0.7, attack: 0.02, lowpass: 2200 }); break;
       case 'click': this.tone(660, 0.06, { type: 'triangle', gain: 0.12 }); break;
       case 'select': this.tone(880, 0.05, { type: 'triangle', gain: 0.09 }); break;
       case 'turn': this.tone(587, 0.12, { type: 'triangle', gain: 0.14 }); this.tone(880, 0.2, { type: 'triangle', gain: 0.14, delay: 0.1 }); break;
