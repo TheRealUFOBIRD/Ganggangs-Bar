@@ -12,6 +12,7 @@ export const CAUGHT_LINES = [
 export const WRONG_LINES = [
   'man-fuck-this-shit', 'i-hate-this-game', 'next-time-you-are-dead', 'why-you-decieve-me-man',
   'wait-he-didnt-lie', 'man-this-is-fucked-up', 'well-i-better-dont-die', 'guess-im-not-a-besser-wisser',
+  'damn-guess-he-never-lies', 'damn-i-missjudged', 'i-messed-up-big-time', 'what-i-tought-he-lied',
 ];
 // Said by whoever drank a shot and survived (assets/sfx/survived/*.mp3).
 export const SURVIVED_LINES = ['damn-that-tastes-good', 'haha-im-alive', 'haha-im-to-good-at-this', 'i-will-never-die'];
