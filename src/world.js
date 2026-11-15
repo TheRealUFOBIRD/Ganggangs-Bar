@@ -617,7 +617,9 @@ export class World {
     s.add(shade);
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.29, 0.19, 40, 1, true),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.72, 0.4).multiplyScalar(1.1), side: THREE.BackSide, toneMapped: false }));
-    inner.position.y = 2.318; inner.userData.noAO = true;
+    // (no noAO: the shade is solid. Left out of the AO pass, the AO of the ceiling
+    // pipe behind it was drawn over the bright inside, as a dark band with a line)
+    inner.position.y = 2.318;
     // Ultra: the inside of the shade glows brightest by the bulb, dimmer towards the rim
     this.lampInner = inner;
     this.lampInnerUltra = new THREE.ShaderMaterial({
