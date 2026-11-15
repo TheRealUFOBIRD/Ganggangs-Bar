@@ -847,7 +847,7 @@ function setLoad(frac, text) {
   if (loadShown >= 1) $('loader-fill').style.transition = 'none';
   $('loader-fill').style.width = `${(loadShown * 100).toFixed(1)}%`;
   $('loader-pct').textContent = `${Math.round(loadShown * 100)}%`;
-  if (text) $('loader-text').textContent = text;
+  // the step names (text) are only for reading the code: the screen always says "Compiling shaders"
 }
 
 async function boot() {
