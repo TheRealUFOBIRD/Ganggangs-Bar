@@ -546,3 +546,12 @@ input:not([type=checkbox]):not([type=range]):focus { background: rgba(255, 255, 
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation: none !important; }
 }
+
+/* the E / Q key badges on the two action buttons: big and easy to read */
+.actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; }
+.actions .btn kbd {
+  font: 700 22px/1 var(--cond); letter-spacing: 0;
+  min-width: 34px; height: 34px; padding: 0 8px; margin: -6px 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; background: rgba(255, 255, 255, 0.18);
+}
