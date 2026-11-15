@@ -1,6 +1,6 @@
 # Ganggang's Bar
 
-Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio.
+Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio. Voice lines, a narrator and a bartender bring the bar to life.
 
 ## Rules
 
