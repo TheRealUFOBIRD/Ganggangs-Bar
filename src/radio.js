@@ -46,7 +46,16 @@ export class Radio {
     lp.connect(this.analyser);
     const p = world2pos(this.world);
     this.setPos(this.panner, p);
-    this.next();
+    if (this.active) this.next(); // in the menu it stays silent until a game starts
+  }
+
+  /** Music only plays during a game: true when the game screen opens, false back in the menu. */
+  setActive(active) {
+    this.active = active;
+    if (!this.started || !this.list.length || !this.ctx) return;
+    if (!active) { this.audio.pause(); return; }
+    if (!this.audio.getAttribute('src')) this.next();
+    else this.audio.play().catch(() => {});
   }
 
   setPos(node, p) {

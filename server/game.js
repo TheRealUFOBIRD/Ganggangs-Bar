@@ -142,6 +142,12 @@ export class Game {
   // -------------------------------------------------------------------- bots
   isValid(c) { return c === this.tableRank; }
 
+  /**
+   * Eliminated players spectate: they get every hand (to show above the name
+   * tags). Players still in the game never receive this, so nobody can peek.
+   */
+  spectatorHands(o) { return o.alive ? {} : { hands: this.players.map((x) => x.hand.slice()) }; }
+
   /** Relay where a human is looking, so their character turns its head. */
   relayLook(member, yaw, pitch) {
     const p = this.players.find((x) => x.member === member);
@@ -220,7 +226,7 @@ export class Game {
     this.broadcast({
       t: 'round', n: this.roundNo, tableRank: this.tableRank, counts: this.counts(), starter,
       alive: this.players.map((p) => p.alive),
-    }, (p) => ({ hand: p.hand }));
+    }, (p) => ({ hand: p.hand, ...this.spectatorHands(p) }));
     await this.sleep(3600);
 
     let cur = starter;
@@ -293,7 +299,7 @@ export class Game {
         if (others.length) quip = { seat: others[Math.floor(Math.random() * others.length)].seat, line: Math.floor(Math.random() * 1000) };
       }
       this.broadcast({ t: 'played', seat: cur, count: cards.length, counts: this.counts(), tell, quip },
-        (o) => (o === p ? { hand: p.hand } : {}));
+        (o) => ({ ...(o === p ? { hand: p.hand } : {}), ...this.spectatorHands(o) }));
       await this.sleep(1900);
       cur = this.nextSeat(cur);
     }

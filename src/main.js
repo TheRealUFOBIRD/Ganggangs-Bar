@@ -71,6 +71,7 @@ function screen(name) {
     show('options', false);
     if (document.pointerLockElement) { ignoreUnlock = true; document.exitPointerLock(); }
   }
+  if (radio) radio.setActive(name === 'game'); // the radio plays only at the table
   if (!world) return;
   world.setMode(name === 'game' ? 'seat' : 'menu');
   if (name !== 'game') { show('picker', false); world.setupPlayers(null); }
@@ -309,13 +310,20 @@ function refreshTags() {
     tag.classList.toggle('turn', G.turn === seat);
     tag.querySelector('.tag-name').textContent = (seat === G.me ? `${p.name} · ${CHARACTERS[p.char].name}` : p.name) + (G.alive[seat] ? '' : ' · out');
     // cards in hand, drawn as little card backs instead of a number
+    // spectating (you are out): the server sends every hand, shown face up
     const cards = tag.querySelector('.cards');
     const n = G.alive[seat] ? G.counts[seat] : 0;
-    if (cards.childElementCount !== n) {
+    const faces = !G.alive[G.me] && G.spy && G.alive[seat] ? (G.spy[seat] || []) : null;
+    const key = faces ? 'f' + faces.join('') : 'b' + n;
+    if (cards.dataset.key !== key) {
+      cards.dataset.key = key;
       cards.replaceChildren();
-      for (let i = 0; i < n; i++) cards.append(el('i'));
+      if (faces) for (const r of faces) {
+        const f = el('i', 'face'); f.textContent = r; f.style.color = RANK_INFO[r].color; cards.append(f);
+      } else for (let i = 0; i < n; i++) cards.append(el('i'));
     }
-    cards.setAttribute('aria-label', `${n} cards`);
+    cards.classList.toggle('spy', !!faces);
+    cards.setAttribute('aria-label', faces ? faces.join(' ') : `${n} cards`);
     const shots = tag.querySelector('.shots');
     shots.replaceChildren();
     for (let i = 0; i < 6; i++) shots.append(el('i', G.gone[seat].has(i) ? 'gone' : ''));
@@ -596,6 +604,7 @@ const handlers = {
     ev.counts.forEach((c, seat) => { perChair[chairOf(seat)] = c; });
     await world.deal(perChair);
     G.counts = ev.counts;
+    G.spy = ev.hands || null; // everyone's hand, only sent to players who are out
     G.hand = ev.hand || [];
     world.setMyHand(G.hand);
     refreshTags();
@@ -625,6 +634,7 @@ const handlers = {
     const c = chairOf(ev.seat);
     if (ev.seat === G.me) { G.hand = ev.hand; endMyTurn(); }
     G.counts = ev.counts;
+    if (ev.hands) G.spy = ev.hands;
     world.setHandCount(c, ev.counts[ev.seat]);
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
