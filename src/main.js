@@ -572,6 +572,23 @@ addEventListener('blur', () => { rightDown = false; world.zooming = false; showD
 
 // hold F: how many cards of each kind are in this game's deck (2 per rank per
 // seat, at least 8: bigger tables play with more cards)
+// out of the game: A / D step through the living players' eyes (and your own seat)
+function cycleWatch(dir) {
+  const n = world.N, mine = chairOf(G.me);
+  const list = [-1, ...G.players.map((p) => p.seat).filter((s) => s !== G.me && G.alive[s])
+    .sort((a, b) => (chairOf(a) - mine + n) % n - (chairOf(b) - mine + n) % n)];
+  const i = Math.max(0, list.indexOf(G.watch));
+  G.watch = list[(i + dir + list.length) % list.length];
+  refreshWatch();
+  if (G.watch >= 0) toast(`Watching ${nameOf(G.watch)}`);
+}
+// keep the watched hand current (and leave a player who is out)
+function refreshWatch() {
+  if (!G || G.alive[G.me]) return;
+  if (G.watch >= 0 && !G.alive[G.watch]) G.watch = -1;
+  world.spectate(G.watch >= 0 ? chairOf(G.watch) : -1, G.watch >= 0 && G.spy ? G.spy[G.watch] || [] : []);
+}
+
 function showDeck(on) {
   const box = $('deck-info');
   if (on && G) {
@@ -620,6 +637,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return; // holding a key must not fire it again
   const k = e.key.toLowerCase();
   if (k === 'f') { showDeck(true); return; }
+  if (!G.alive[G.me] && (k === 'a' || k === 'd')) { cycleWatch(k === 'd' ? 1 : -1); return; }
   if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
   if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
   else if (k === 'e' || k === 'enter') playSelected();
@@ -643,7 +661,7 @@ const handlers = {
       me: ev.you, players: ev.players, n: ev.players.length,
       hand: [], selected: new Set(), tableRank: null, myTurn: false, canCall: false, turn: -1,
       alive: ev.players.map(() => true), drinks: ev.players.map(() => 0), counts: ev.players.map(() => 0), tags: [],
-      gone: ev.players.map(() => new Set()), picking: false,
+      gone: ev.players.map(() => new Set()), picking: false, watch: -1,
     };
     show('picker', false);
     $('log').replaceChildren();
@@ -699,6 +717,7 @@ const handlers = {
     await world.deal(perChair);
     G.counts = ev.counts;
     G.spy = ev.hands || null; // everyone's hand, only sent to players who are out
+    refreshWatch();
     G.hand = ev.hand || [];
     world.setMyHand(G.hand);
     refreshTags();
@@ -734,7 +753,7 @@ const handlers = {
     const c = chairOf(ev.seat);
     if (ev.seat === G.me) { G.hand = ev.hand; endMyTurn(); }
     G.counts = ev.counts;
-    if (ev.hands) G.spy = ev.hands;
+    if (ev.hands) { G.spy = ev.hands; refreshWatch(); }
     world.setHandCount(c, ev.counts[ev.seat]);
     refreshTags();
     const claim = `${ev.count} × ${ev.count === 1 ? rank.name : rank.plural}`;
@@ -836,7 +855,8 @@ const handlers = {
       world.clearLook(c);
       announce(`${who} ${ev.seat === G.me ? 'are' : 'is'} out`, 'That one was spiked.', 'bad');
       log(`${who} drank the spiked shot.`);
-      if (ev.seat === G.me) { G.hand = []; world.setMyHand([]); }
+      if (ev.seat === G.me) { G.hand = []; world.setMyHand([]); toast('Press A / D to watch through the other players’ eyes'); }
+      else refreshWatch();
     } else {
       announce(`${who} ${ev.seat === G.me ? 'survive' : 'survives'}`, `${6 - G.drinks[ev.seat]} shots left`, 'good');
       // "Haha I'm alive", from the drinker; same line on every screen (derived from round/seat/drinks)

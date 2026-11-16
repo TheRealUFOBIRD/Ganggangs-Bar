@@ -1422,7 +1422,7 @@ export class World {
 
   /** Direction the local player is looking (world space). */
   viewDir(out = new V3()) {
-    const f = this.chairForward(Math.max(this.me, 0));
+    const f = this.chairForward(this.dead && this.watch >= 0 ? this.watch : Math.max(this.me, 0));
     out.copy(f).applyAxisAngle(UP, this.view.yaw);
     const side = new V3().crossVectors(out, UP).normalize();
     return out.applyAxisAngle(side, this.view.pitch);
@@ -1471,7 +1471,7 @@ export class World {
       gl.liquid.visible = true; gl.liquid.scale.y = 1;
     }));
     this.view.yaw = 0; this.view.pitch = DEFAULT_PITCH;
-    this.dead = false; this.followHeadUntil = 0;
+    this.dead = false; this.followHeadUntil = 0; this.watch = -1;
     this.carry = null;
     this.setMyHand([]);
     this.stopPick();
@@ -1503,11 +1503,23 @@ export class World {
 
   /** Your own cards (ranks), shown face up in your fan. */
   /** pop: the little grow-in animation (for a new deal, not when cards leave the hand). */
+  /**
+   * Out of the game: look through chair c's eyes, their hand face up in front
+   * of you like your own (c = -1: back to watching from your seat).
+   */
+  spectate(c, hand = []) {
+    const prev = this.charAt[this.watch];
+    if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; }
+    this.watch = this.charAt[c] ? c : -1;
+    if (this.watch >= 0) this.charAt[c].setFirstPerson(true);
+    this.setMyHand(this.watch >= 0 ? hand : [], false);
+  }
+
   setMyHand(ranks, pop = true) {
     this.myHand = ranks.slice();
     this.selected = new Set();
     const n = ranks.length;
-    this.myFan.visible = n > 0 && this.me >= 0 && !this.dead;
+    this.myFan.visible = n > 0 && this.me >= 0 && (!this.dead || this.watch >= 0);
     this.myFanCards.forEach((fc, i) => {
       fc.pivot.visible = i < n;
       if (i >= n) return;
@@ -1944,6 +1956,8 @@ export class World {
       let eye;
       if (this.dead && t < this.followHeadUntil && c) {
         eye = c.getHead(new V3()).add(new V3(0, 0.12, 0)); // ride the fall
+      } else if (this.dead && this.watch >= 0) {
+        eye = this.frames[this.watch].localToWorld(new V3(0, EYE_HEIGHT, SEAT_R - 0.04)); // someone else's eyes
       } else if (this.dead) {
         eye = this.ghostEye;                        // watch from where you sat
       } else {
@@ -1962,7 +1976,7 @@ export class World {
     this.camera.updateMatrixWorld();
 
     // ------------------------------------------- your cards and glasses
-    const meChar = this.me >= 0 ? this.charAt[this.me] : null;
+    const meChar = this.dead && this.watch >= 0 ? this.charAt[this.watch] : this.me >= 0 ? this.charAt[this.me] : null;
     if (this.myFan.visible) {
       // on your turn the fan eases up and towards you
       this.fanTurnT = lerp(this.fanTurnT || 0, this.turnChair === this.me && this.cardTurn ? 1 : 0, damp(6, dt));

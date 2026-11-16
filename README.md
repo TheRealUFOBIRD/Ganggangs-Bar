@@ -24,6 +24,7 @@ Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots c
 | Zoom in a little | hold right mouse button |
 | Call liar | `Q` |
 | Show how many cards of each kind are in the deck | hold `F` |
+| Out of the game: watch through another player's eyes | `A` / `D` (back to your own seat: the previous view) |
 | Pick a shot | Aim at one of your glasses and click, or `1`–`6` |
 | Free the mouse | `Esc` |
 
