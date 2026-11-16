@@ -466,6 +466,10 @@ const toggles = {
 };
 const mouseSens = () => MOUSE_SENS * (0.25 + toggles.sens * 0.15); // 1..10, 5 = default
 
+/** Sliders: the filled part of the track follows the value (CSS var --p). */
+function paintRange(el) { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); }
+document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); });
+
 function applySettings() {
   sfx.on = toggles.sound;
   sfx.volume = toggles.soundVol / 100;
@@ -478,6 +482,7 @@ function applySettings() {
   $('opt-sound-vol').value = toggles.soundVol;
   $('opt-sens').value = toggles.sens;
   $('opt-sens-val').textContent = String(toggles.sens);
+  document.querySelectorAll('input[type=range]').forEach(paintRange);
   $('opt-music-vol').disabled = !toggles.music;
   $('opt-sound-vol').disabled = !toggles.sound;
   for (const b of document.querySelectorAll('[data-quality]')) b.classList.toggle('on', b.dataset.quality === toggles.quality);
