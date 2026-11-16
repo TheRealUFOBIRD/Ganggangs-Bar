@@ -3,7 +3,9 @@
 import { ROSTER } from '../src/roster.js';
 
 const RANKS = ['A', 'K', 'Q'];
-const PER_RANK = 8; // 24-card deck, no Jokers
+// 2 of each rank per seat: 24 cards (8 per rank) for up to 4 players,
+// 30 for 5, 36 for 6, so the odds stay the same at a bigger table. No Jokers.
+const perRank = (players) => 2 * Math.max(4, players);
 const HAND_SIZE = 5;
 const GLASSES = 6;
 const TURN_MS = 30000;
@@ -32,9 +34,13 @@ export class Game {
     // Random seating: turn order and chairs are shuffled every game, no matter
     // who joined the lobby first.
     const n = lobby.members.length;
-    const base = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] }[n] || [0, 1, 2, 3];
-    const turn = rnd(4); // also rotate the whole layout, so nobody always gets the bar view
-    this.chairs = base.map((c) => (c + turn) % 4);
+    // up to 4 players use the 4 chairs of the normal table; 5 or 6 sit evenly
+    // around the bigger table (the client picks the same layout from the count)
+    const N = n > 4 ? n : 4;
+    const base = { 2: [0, 2], 3: [0, 1, 3] }[n] || Array.from({ length: N }, (_, i) => i);
+    const turn = rnd(N); // also rotate the whole layout, so nobody always gets the bar view
+    this.chairs = base.map((c) => (c + turn) % N);
+    this.perRank = perRank(n);
     this.players = shuffle([...lobby.members]).map((m, seat) => ({
       seat,
       member: m,
@@ -217,7 +223,7 @@ export class Game {
       const n = last.cards.length;
       const target = this.players[last.seat];
       // PER_RANK of the table rank exist; whatever I hold, they can't have.
-      const possible = PER_RANK - valid.length;
+      const possible = this.perRank - valid.length;
       let prob = [0, 0.1, 0.24, 0.46][n] + valid.length * 0.06 + p.doubt;
       if (target.claims > possible) prob = 1;
       else if (target.claims >= 4) prob += 0.2;
@@ -267,7 +273,7 @@ export class Game {
   async round(starter) {
     this.roundNo++;
     const deck = [];
-    for (const r of RANKS) for (let i = 0; i < PER_RANK; i++) deck.push(r);
+    for (const r of RANKS) for (let i = 0; i < this.perRank; i++) deck.push(r);
     shuffle(deck);
     for (const p of this.players) {
       p.hand = p.alive ? deck.splice(0, HAND_SIZE) : [];

@@ -1,10 +1,10 @@
 # Ganggang's Bar
 
-Online multiplayer, first-person 3D bluffing card game for 2–4 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio. Voice lines, a narrator and a bartender bring the bar to life.
+Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio. Voice lines, a narrator and a bartender bring the bar to life.
 
 ## Rules
 
-- 24-card deck: 8 Aces, 8 Kings, 8 Queens (no Jokers).
+- 24-card deck for 2–4 players: 8 Aces, 8 Kings, 8 Queens (no Jokers). A bigger table for 5 or 6 players gets 10 or 12 of each (30 or 36 cards), so the odds stay the same.
 - Each round has a **table card** (Aces, Kings or Queens). It floats over the table for a few seconds when the round starts. Everyone gets 5 cards.
 - On your turn lay 1–3 cards face down. You always claim they are the table card.
 - Instead of playing, you may call the previous player a **liar**. The cards are flipped.

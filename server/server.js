@@ -14,7 +14,7 @@ import { ROSTER } from '../src/roster.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
-const MAX_PLAYERS = 4;
+const MAX_PLAYERS = 6;
 const BOT_NAMES = ['Vex', 'Mara', 'Dutch', 'Nyx', 'Bo', 'Sable', 'Rook', 'Juno'];
 
 const sessions = new Map(); // id -> Session

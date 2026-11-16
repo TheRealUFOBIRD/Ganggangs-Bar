@@ -35,7 +35,8 @@ function avatar(i, cls = 'avatar') {
   return a;
 }
 // which chair each seat takes, by player count (chair 0 faces the bar)
-const LAYOUT = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3] };
+const LAYOUT = { 2: [0, 2], 3: [0, 1, 3], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5] };
+const MAX_PLAYERS = 6;
 const MOUSE_SENS = 0.0022;
 
 const store = {
@@ -196,7 +197,7 @@ function renderLobby() {
   $('lobby-lock').textContent = l.locked ? 'Password protected' : l.isPublic ? 'Public table' : 'Private table';
   const slots = $('slots');
   slots.replaceChildren();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < MAX_PLAYERS; i++) {
     const p = l.players[i];
     const li = el('li', p ? 'slot' : 'slot open');
     if (p) {
@@ -239,7 +240,7 @@ function renderLobby() {
   $('char-pick').textContent = me ? CHARACTERS[me.char].name : '';
   show('host-controls', host);
   $('lobby-public').checked = l.isPublic;
-  $('btn-bot').disabled = l.players.length >= 4;
+  $('btn-bot').disabled = l.players.length >= MAX_PLAYERS;
   $('btn-start').disabled = l.players.length < 2;
   $('lobby-hint').textContent = host
     ? (l.players.length < 2 ? 'Share the code, or add bots to fill the table.' : 'Ready when you are.')
@@ -673,7 +674,7 @@ const handlers = {
     log(`Round ${ev.n}: ${rank.name}'s table.`);
     world.showTableCard(ev.tableRank); // hovers over the table for ~5 s
     sfx.table(ev.tableRank); // narrator: "Queen's table"
-    const perChair = [0, 0, 0, 0];
+    const perChair = [0, 0, 0, 0, 0, 0];
     ev.counts.forEach((c, seat) => { perChair[chairOf(seat)] = c; });
     await world.deal(perChair);
     G.counts = ev.counts;
@@ -975,7 +976,7 @@ async function boot() {
   }
   if (params.has('cast')) {
     // developer aid: ?cast=8,9,10,11 seats those roster characters at the menu table
-    const styles = params.get('cast').split(',').map(Number).slice(0, 4);
+    const styles = params.get('cast').split(',').map(Number).slice(0, 6);
     await world.preload(styles);
     world.setupPlayers(styles.map((style, chair) => ({ chair, style })));
     world.chars.forEach((c) => c && c.group.parent && c.setCount(5));

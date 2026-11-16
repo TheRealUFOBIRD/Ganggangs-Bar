@@ -2,8 +2,11 @@
 // first-person camera and every animation. The world knows nothing about
 // rules; game code (main.js) calls its methods.
 //
-// Chairs: 0..3 around the table. Chair c sits in frames[c], which is rotated
-// by -c * 90deg. Chair 0 is at +z and faces the bar (-z).
+// Chairs: 0..N-1 around the table (N = 4 for 2-4 players, else the player
+// count, up to 6). Chair c sits in frames[c], which is rotated by -c * 360/N deg.
+// Chair 0 is at +z and faces the bar (-z). For 5+ players the table top grows
+// and every frame moves out by the same amount, so glasses, cards and
+// characters keep their size and their distance to the table edge.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -18,6 +21,8 @@ import { ROSTER } from './roster.js';
 const V3 = THREE.Vector3;
 const TABLE_Y = 0.78;
 const SEAT_R = 1.24;
+const MAX_CHAIRS = 6;
+const BIG_TABLE_GROW = 0.25; // 5+ players: the table radius grows by this much (m)
 const CARD_W = 0.063, CARD_H = 0.088, CARD_T = 0.0011;
 const CENTER = new V3(0, 0.86, 0);
 const UP = new V3(0, 1, 0);
@@ -807,7 +812,8 @@ export class World {
   }
 
   buildTable() {
-    const s = this.scene;
+    const s = this.tableTop = new THREE.Group();
+    this.scene.add(s);
     const wood = std({ map: T.woodTexture('#5a3521', '#1a0d07', 6, [2, 1]), roughness: 0.38 });
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.8, 0.06, 72), wood);
     top.position.y = TABLE_Y - 0.032; top.castShadow = top.receiveShadow = true;
@@ -824,10 +830,10 @@ export class World {
     s.add(rim);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.7, 20), wood);
     leg.position.y = 0.37; leg.castShadow = true;
-    s.add(leg);
+    this.scene.add(leg);
     const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.05, 36), wood);
     foot.position.y = 0.03; foot.castShadow = foot.receiveShadow = true;
-    s.add(foot);
+    this.scene.add(foot);
 
     // turn marker: a glowing arc on the felt in front of whoever is to act
     this.ringMat = new THREE.ShaderMaterial({
@@ -961,7 +967,7 @@ export class World {
         }`,
     });
 
-    for (let v = 0; v < 4; v++) {
+    for (let v = 0; v < MAX_CHAIRS; v++) {
       const f = new THREE.Group();
       f.rotation.y = -v * Math.PI / 2;
       this.scene.add(f);
@@ -1001,7 +1007,21 @@ export class World {
     // it is needed. The four menu regulars load straight away.
     this.chars = [];
     for (let i = 0; i < 4; i++) this.getChar(i);
-    this.charAt = [null, null, null, null];
+    this.charAt = new Array(MAX_CHAIRS).fill(null);
+    this.setLayout(4);
+  }
+
+  /** n chairs around the table: 4 (2-4 players) or 5 / 6 (bigger table). */
+  setLayout(n) {
+    this.N = n;
+    const grow = n > 4 ? BIG_TABLE_GROW : 0;
+    const k = (0.785 + grow) / 0.785;
+    this.tableTop.scale.set(k, 1, k);
+    this.frames.forEach((f, c) => {
+      f.rotation.y = -c * Math.PI * 2 / n;
+      f.position.set(0, 0, grow).applyAxisAngle(UP, f.rotation.y);
+      f.visible = c < n;
+    });
   }
 
   /** The character for roster index i, loading it on first use. */
@@ -1377,7 +1397,7 @@ export class World {
     this.resize();
   }
 
-  chairForward(c) { return new V3(0, 0, -1).applyAxisAngle(UP, -c * Math.PI / 2); }
+  chairForward(c) { return new V3(0, 0, -1).applyAxisAngle(UP, -c * Math.PI * 2 / this.N); }
   chairPos(c) { return this.frames[c].localToWorld(new V3(0, 0, SEAT_R)); }
 
   handOrigin(c) {
@@ -1420,8 +1440,9 @@ export class World {
    */
   setupPlayers(players, me = -1, bartender = -1) {
     this.me = me;
-    this.occupied = [false, false, false, false];
-    this.charAt = [null, null, null, null];
+    this.setLayout(players && players.length > 4 ? players.length : 4);
+    this.occupied = new Array(MAX_CHAIRS).fill(false);
+    this.charAt = new Array(MAX_CHAIRS).fill(null);
     this.chars.forEach((c) => { if (!c) return; c.group.removeFromParent(); c.group.visible = true; c.standing = false; c.reset(); c.setFirstPerson(false); c.setCount(players ? 0 : 5); });
     // a character nobody plays works the bar: standing behind the counter, hands on it
     if (bartender >= 0 && players) {
@@ -1584,9 +1605,9 @@ export class World {
   async deal(counts) {
     const jobs = [];
     let i = 0;
-    const got = [0, 0, 0, 0];
+    const got = new Array(MAX_CHAIRS).fill(0);
     for (let round = 0; round < 5; round++) {
-      for (let c = 0; c < 4; c++) {
+      for (let c = 0; c < this.N; c++) {
         if (round >= (counts[c] || 0)) continue;
         const delay = i++ * 0.075;
         jobs.push((async () => {
@@ -1856,7 +1877,7 @@ export class World {
     if (this.me >= 0 && this.charAt[this.me] && !this.dead) this.charAt[this.me].setAngles(this.view.yaw, this.view.pitch);
     for (const c of this.chars) if (c && c.group.parent) c.update(t, dt);
     // standing characters (no skeleton to sit with) push their stool away
-    this.stools.forEach((s, i) => { s.visible = !(this.charAt[i] && this.charAt[i].hidesStool); });
+    this.stools.forEach((s, i) => { s.visible = i < this.N && !(this.charAt[i] && this.charAt[i].hidesStool); });
     if (this.carry) {
       const { gl, c, frame, tilt } = this.carry;
       gl.g.position.copy(frame.worldToLocal(c.getGrip(new V3()))).y -= 0.03;
@@ -1898,7 +1919,7 @@ export class World {
     const ring = this.ringMat.uniforms;
     ring.uOn.value = lerp(ring.uOn.value, this.turnChair >= 0 ? 1 : 0, damp(6, dt));
     if (this.turnChair >= 0) {
-      const want = this.turnChair * Math.PI / 2;
+      const want = this.turnChair * Math.PI * 2 / this.N;
       let d = want - this.ringAngle;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.ringAngle += d * damp(7, dt);
