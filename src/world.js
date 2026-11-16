@@ -1025,7 +1025,16 @@ export class World {
     this.scene.updateMatrixWorld();
     try {
       if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+      // and for the other look, so a quality switch mid-game doesn't compile them then
+      const q = this.quality || 'high', other = q === 'ultra' ? 'high' : 'ultra';
+      this.holdFrame = true; // the screen keeps the last frame instead of flashing the other look
+      this.setQuality(other);
+      await setUltraSurfaces(this.scene, other === 'ultra', this.renderer);
+      await this.renderer.compileAsync(this.scene, this.camera);
+      this.setQuality(q);
+      await setUltraSurfaces(this.scene, q === 'ultra', this.renderer);
     } catch { /* compiling early is only an optimisation */ }
+    this.holdFrame = false;
     tmp.forEach((c) => c.group.removeFromParent());
   }
 
@@ -1228,6 +1237,31 @@ export class World {
    * now, so nothing stutters the first time a card, label or glass appears.
    */
   async warmUp() {
+    const extras = this.showRoundProps();
+    this.uploadTextures();
+    this.camera.updateMatrixWorld();
+    if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+    else this.renderer.compile(this.scene, this.camera);
+    // run the whole post-processing chain a few times so its passes compile too
+    for (let i = 0; i < 3; i++) {
+      this.post.render(0.016);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    this.hideRoundProps(extras);
+  }
+
+  /** Upload every texture in the scene to the GPU (also the ones behind the camera). */
+  uploadTextures() {
+    const seen = new Set();
+    this.scene.traverse((o) => {
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) for (const v of Object.values(m)) if (v && v.isTexture && !seen.has(v)) { seen.add(v); this.renderer.initTexture(v); }
+    });
+    for (const t of Object.values(this.labelTex)) this.renderer.initTexture(t);
+  }
+
+  /** Make the things that only appear during a round visible (for compiling). Returns temp meshes. */
+  showRoundProps() {
     const extras = [];
     // things that are normally hidden until a round starts
     this.myFan.visible = true;
@@ -1250,23 +1284,10 @@ export class World {
     }
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.1), this.haloMat.clone());
     this.scene.add(halo); extras.push(halo);
+    return extras;
+  }
 
-    // upload every texture in the scene (also the ones behind the camera)
-    const seen = new Set();
-    this.scene.traverse((o) => {
-      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-      for (const m of mats) for (const v of Object.values(m)) if (v && v.isTexture && !seen.has(v)) { seen.add(v); this.renderer.initTexture(v); }
-    });
-    for (const t of Object.values(this.labelTex)) this.renderer.initTexture(t);
-    this.camera.updateMatrixWorld();
-    if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
-    else this.renderer.compile(this.scene, this.camera);
-    // run the whole post-processing chain a few times so its passes compile too
-    for (let i = 0; i < 3; i++) {
-      this.post.render(0.016);
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-
+  hideRoundProps(extras) {
     extras.forEach((m) => this.scene.remove(m));
     this.myFan.visible = false;
     this.tableCard.visible = false;
@@ -1297,18 +1318,36 @@ export class World {
    * instant, even if it is never used. onProgress(0..1).
    */
   async prepareUltra(onProgress = () => {}) {
-    await prepareUltraSurfaces(this.scene, this.renderer, (d, n) => onProgress(0.9 * d / n));
-    if (this.quality === 'ultra') { onProgress(1); return; }
-    for (const l of this.ultraLights) l.visible = true;
-    const innerBase = this.lampInner.material; this.lampInner.material = this.lampInnerUltra;
-    this.volume.visible = true;
-    await setUltraSurfaces(this.scene, true, this.renderer);
-    try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* older browsers: compiled on first use */ }
-    for (const l of this.ultraLights) l.visible = false;
-    this.lampInner.material = innerBase;
-    this.volume.visible = false;
-    await setUltraSurfaces(this.scene, false, this.renderer);
+    await prepareUltraSurfaces(this.scene, this.renderer, (d, n) => onProgress(0.7 * d / n));
+    await this.compileLooks((f) => onProgress(0.7 + 0.3 * f));
     onProgress(1);
+  }
+
+  /**
+   * Compile every shader both looks need (Ultra lights change the shaders of
+   * every lit material): the bar, all loaded characters, the round-only props,
+   * the post passes (AO sample counts) and the shadow maps. Ends in the current
+   * quality, so later switches only swap what is already on the GPU.
+   */
+  async compileLooks(onProgress = () => {}) {
+    const q = this.quality || 'high';
+    const tmp = this.chars.filter((c) => c && c.ready && !c.group.parent);
+    tmp.forEach((c) => this.scene.add(c.group));
+    const extras = this.showRoundProps();
+    this.uploadTextures();
+    const looks = q === 'ultra' ? ['high', 'ultra'] : ['ultra', q];
+    for (let i = 0; i < looks.length; i++) {
+      this.setQuality(looks[i]);
+      await setUltraSurfaces(this.scene, looks[i] === 'ultra', this.renderer);
+      this.scene.updateMatrixWorld();
+      this.camera.updateMatrixWorld();
+      try { if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera); } catch { /* compiled on first use */ }
+      // render the whole chain so the post passes and shadow maps are built too
+      for (let k = 0; k < 2; k++) { this.post.render(0.016); await new Promise((r) => requestAnimationFrame(r)); }
+      onProgress((i + 1) / looks.length);
+    }
+    this.hideRoundProps(extras);
+    tmp.forEach((c) => c.group.removeFromParent());
   }
 
   /** Options menu: FXAA on the final image. */
@@ -1321,8 +1360,11 @@ export class World {
     this.post.setQuality(q);
     const sh = ultra ? 4096 : 2048;
     if (this.spot.shadow.mapSize.x !== sh) {
+      // both sizes stay on the GPU (built while loading), so a switch never reallocates
+      this.shadowMaps = this.shadowMaps || {};
+      if (this.spot.shadow.map) this.shadowMaps[this.spot.shadow.mapSize.x] = this.spot.shadow.map;
       this.spot.shadow.mapSize.set(sh, sh);
-      if (this.spot.shadow.map) { this.spot.shadow.map.dispose(); this.spot.shadow.map = null; }
+      this.spot.shadow.map = this.shadowMaps[sh] || null;
     }
     for (const l of this.ultraLights) l.visible = ultra;
     this.scene.environmentIntensity = 0.2; // (stronger in Ultra made the table rim glare)
@@ -1938,6 +1980,6 @@ export class World {
       });
     }
 
-    this.post.render(dt);
+    if (!this.holdFrame) this.post.render(dt); // held while preload() compiles the other look
   }
 }
