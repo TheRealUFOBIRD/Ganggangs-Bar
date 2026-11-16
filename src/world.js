@@ -1045,12 +1045,15 @@ export class World {
     this.scene.updateMatrixWorld();
     try {
       if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera);
+      const fading = styles.map((i) => this.chars[i]);
+      await this.compileFade(fading);
       // and for the other look, so a quality switch mid-game doesn't compile them then
       const q = this.quality || 'high', other = q === 'ultra' ? 'high' : 'ultra';
       this.holdFrame = true; // the screen keeps the last frame instead of flashing the other look
       this.setQuality(other);
       await setUltraSurfaces(this.scene, other === 'ultra', this.renderer);
       await this.renderer.compileAsync(this.scene, this.camera);
+      await this.compileFade(fading);
       this.setQuality(q);
       await setUltraSurfaces(this.scene, q === 'ultra', this.renderer);
     } catch { /* compiling early is only an optimisation */ }
@@ -1362,6 +1365,7 @@ export class World {
       this.scene.updateMatrixWorld();
       this.camera.updateMatrixWorld();
       try { if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, this.camera); } catch { /* compiled on first use */ }
+      await this.compileFade(this.chars.filter((c) => c && c.group.parent));
       // render the whole chain so the post passes and shadow maps are built too
       for (let k = 0; k < 2; k++) { this.post.render(0.016); await new Promise((r) => requestAnimationFrame(r)); }
       onProgress((i + 1) / looks.length);
@@ -1517,6 +1521,28 @@ export class World {
     this.watch = this.charAt[c] ? c : -1;
     if (this.watch >= 0) { this.charAt[c].setFirstPerson(true); this.charAt[c].group.visible = false; } // their body would hide the cards
     this.setMyHand(this.watch >= 0 ? hand : [], false);
+  }
+
+  /**
+   * Compile the transparent variant of these characters' materials (a material
+   * turning transparent gets a new shader), so fadeIn() never stalls a frame.
+   */
+  async compileFade(chars) {
+    // draw them once, see-through at opacity 0 and never culled: the real draw
+    // builds exactly the shaders the fade will use (compile() missed some)
+    const meshes = [], mats = new Map();
+    chars.forEach((c) => c && c.group.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes.push([o, o.frustumCulled]); o.frustumCulled = false;
+      for (const m of [].concat(o.material)) if (!mats.has(m)) mats.set(m, [m.transparent, m.opacity]);
+    }));
+    const vis = chars.map((c) => c && c.group.visible);
+    chars.forEach((c) => c && (c.group.visible = true));
+    for (const m of mats.keys()) { m.transparent = true; m.opacity = 0; }
+    try { this.post.render(0.016); } catch { /* compiled on first use */ } // through the post chain: same buffers as a real frame
+    for (const [m, [tr, op]] of mats) { m.transparent = tr; m.opacity = op; }
+    meshes.forEach(([o, fc]) => { o.frustumCulled = fc; });
+    chars.forEach((c, i) => c && (c.group.visible = vis[i]));
   }
 
   /** Show a character again, fading it in from transparent. */
