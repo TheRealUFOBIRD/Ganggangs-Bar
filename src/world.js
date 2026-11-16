@@ -1512,11 +1512,22 @@ export class World {
     if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; // shown again once the camera has flown clear of their head
       const back = prev;
       clearTimeout(back.showTimer);
-      back.showTimer = setTimeout(() => { if (this.charAt[this.watch] !== back && this.charAt[this.me] !== back) back.group.visible = true; }, 450);
+      back.showTimer = setTimeout(() => { if (this.charAt[this.watch] !== back && this.charAt[this.me] !== back) this.fadeIn(back, 0.35); }, 250);
     }
     this.watch = this.charAt[c] ? c : -1;
     if (this.watch >= 0) { this.charAt[c].setFirstPerson(true); this.charAt[c].group.visible = false; } // their body would hide the cards
     this.setMyHand(this.watch >= 0 ? hand : [], false);
+  }
+
+  /** Show a character again, fading it in from transparent. */
+  fadeIn(ch, secs) {
+    const mats = [];
+    ch.group.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!mats.some((x) => x.m === m)) mats.push({ m, op: m.opacity, tr: m.transparent }); });
+    for (const x of mats) { x.m.transparent = true; x.m.opacity = 0; }
+    ch.group.visible = true;
+    const id = ch.fadeId = (ch.fadeId || 0) + 1;
+    tween(secs, (t) => { if (ch.fadeId === id) for (const x of mats) x.m.opacity = x.op * t; })
+      .then(() => { for (const x of mats) { x.m.opacity = x.op; x.m.transparent = x.tr; } });
   }
 
   setMyHand(ranks, pop = true) {
