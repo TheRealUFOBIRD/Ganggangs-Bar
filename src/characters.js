@@ -581,11 +581,15 @@ export class ModelCharacter {
       wantYaw = THREE.MathUtils.clamp(Math.atan2(local.x, local.z) * 0.5, -0.5, 0.5);
     }
     this.yaw = lerp(this.yaw, wantYaw, damp(5, dt));
+    // no head bone: the whole model tips forward / back with the player's view
+    // (relative to the usual look down at the table, pitch -0.45)
+    const wantPitch = this.angles ? THREE.MathUtils.clamp(-(this.angles.pitch + 0.45) * 0.35, -0.22, 0.22) : 0;
+    this.pitch = lerp(this.pitch, wantPitch, damp(5, dt));
     const jitter = t < this.nervousUntil ? Math.sin(t * 34) * 0.025 : 0;
     const nod = t < this.nodUntil ? Math.sin((this.nodUntil - t) * 12) * 0.06 : 0;
     const breathe = Math.sin(t * 1.6 + this.phase);
     const recoil = Math.sin(Math.min(this.recoil, 1) * Math.PI) * 0.1;
-    this.wrap.rotation.set(this.lean * 0.14 - recoil + nod, st.yaw0 + this.yaw, jitter);
+    this.wrap.rotation.set(this.lean * 0.14 - recoil + nod + this.pitch, st.yaw0 + this.yaw, jitter);
     this.wrap.position.set(0, st.baseY + breathe * 0.004, st.baseZ);
     // the "hand" is invisible: whatever it holds (a glass) floats to the goal
     const want = new V3();
