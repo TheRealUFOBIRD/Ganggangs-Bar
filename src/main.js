@@ -568,7 +568,26 @@ addEventListener('mouseup', (e) => {
   if (e.button !== 2 || !rightDown) return;
   rightDown = false; world.zooming = false;
 });
-addEventListener('blur', () => { rightDown = false; world.zooming = false; });
+addEventListener('blur', () => { rightDown = false; world.zooming = false; showDeck(false); });
+
+// hold F: how many cards of each kind are in this game's deck (2 per rank per
+// seat, at least 8: bigger tables play with more cards)
+function showDeck(on) {
+  const box = $('deck-info');
+  if (on && G) {
+    const per = 2 * Math.max(4, G.n);
+    const rows = box.querySelector('.deck-rows');
+    rows.replaceChildren(...['A', 'K', 'Q'].map((r) => {
+      const row = el('div', 'deck-row' + (r === G.tableRank ? ' on' : ''));
+      row.style.setProperty('--rc', RANK_INFO[r].css);
+      row.append(el('b', null, String(per)), el('span', null, RANK_INFO[r].plural));
+      return row;
+    }));
+    box.querySelector('.deck-note').textContent = `${per * 3} cards · ${G.n} players${G.n > 4 ? ' (bigger table, more cards)' : ''}`;
+  }
+  box.classList.toggle('show', !!(on && G));
+}
+addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') showDeck(false); });
 addEventListener('pointermove', (e) => {
   if (!inGame() || menuOpen) return;
   const s = mouseSens();
@@ -600,6 +619,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.preventDefault();
   if (e.repeat) return; // holding a key must not fire it again
   const k = e.key.toLowerCase();
+  if (k === 'f') { showDeck(true); return; }
   if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
   if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
   else if (k === 'e' || k === 'enter') playSelected();
