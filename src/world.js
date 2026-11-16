@@ -1509,7 +1509,11 @@ export class World {
    */
   spectate(c, hand = []) {
     const prev = this.charAt[this.watch];
-    if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; prev.group.visible = this.watch !== this.me; }
+    if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; // shown again once the camera has flown clear of their head
+      const back = prev;
+      clearTimeout(back.showTimer);
+      back.showTimer = setTimeout(() => { if (this.charAt[this.watch] !== back && this.charAt[this.me] !== back) back.group.visible = true; }, 450);
+    }
     this.watch = this.charAt[c] ? c : -1;
     if (this.watch >= 0) { this.charAt[c].setFirstPerson(true); this.charAt[c].group.visible = false; } // their body would hide the cards
     this.setMyHand(this.watch >= 0 ? hand : [], false);
