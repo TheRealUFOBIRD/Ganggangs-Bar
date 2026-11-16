@@ -1509,9 +1509,9 @@ export class World {
    */
   spectate(c, hand = []) {
     const prev = this.charAt[this.watch];
-    if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; }
+    if (prev && this.watch !== c) { prev.setFirstPerson(false); prev.holdOverride = null; prev.group.visible = this.watch !== this.me; }
     this.watch = this.charAt[c] ? c : -1;
-    if (this.watch >= 0) this.charAt[c].setFirstPerson(true);
+    if (this.watch >= 0) { this.charAt[c].setFirstPerson(true); this.charAt[c].group.visible = false; } // their body would hide the cards
     this.setMyHand(this.watch >= 0 ? hand : [], false);
   }
 
