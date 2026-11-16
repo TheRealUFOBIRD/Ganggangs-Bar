@@ -1968,7 +1968,16 @@ export class World {
         eye.addScaledVector(dir, 0.05);
       }
       const falling = this.dead && t < this.followHeadUntil;
-      this.camera.position.lerp(eye, this.dead ? damp(falling ? 20 : 4, dt) : 1);
+      if (this.dead && !falling) {
+        // spectating: glide around the table (not through it) to the next view
+        const p = this.camera.position, k = damp(4, dt);
+        const a0 = Math.atan2(p.x, p.z), a1 = Math.atan2(eye.x, eye.z);
+        const r = lerp(Math.hypot(p.x, p.z), Math.hypot(eye.x, eye.z), k);
+        const a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * k;
+        const travel = Math.abs(Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)));
+        // lift a little while travelling, so the flight clears heads
+        p.set(Math.sin(a) * r, lerp(p.y, eye.y + Math.min(travel, 1) * 0.35, k), Math.cos(a) * r);
+      } else this.camera.position.lerp(eye, this.dead ? damp(20, dt) : 1);
       // while you fall, you stare at the table you are falling from
       this.camera.lookAt(falling ? CENTER : this.camera.position.clone().add(dir));
     }

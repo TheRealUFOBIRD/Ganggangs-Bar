@@ -637,7 +637,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return; // holding a key must not fire it again
   const k = e.key.toLowerCase();
   if (k === 'f') { showDeck(true); return; }
-  if (!G.alive[G.me] && (k === 'a' || k === 'd')) { cycleWatch(k === 'd' ? 1 : -1); return; }
+  if (!G.alive[G.me] && (k === 'a' || k === 'd')) { cycleWatch(k === 'd' ? -1 : 1); return; }
   if (G.picking) { if (k >= '1' && k <= '6') pickGlass(Number(k) - 1); return; }
   if (k >= '1' && k <= '5') toggleCard(Number(k) - 1);
   else if (k === 'e' || k === 'enter') playSelected();
