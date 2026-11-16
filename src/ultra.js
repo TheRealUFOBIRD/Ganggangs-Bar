@@ -110,6 +110,7 @@ function texture(canvas, like, srgb, aniso) {
   t.anisotropy = aniso;
   t.wrapS = like.wrapS; t.wrapT = like.wrapT;
   t.repeat.copy(like.repeat); t.offset.copy(like.offset);
+  t.rotation = like.rotation; t.center.copy(like.center); // e.g. the table rim's grain runs around the ring
   t.generateMipmaps = true;
   return t;
 }

@@ -180,11 +180,40 @@ export class Game {
     for (const o of this.players) if (o !== p) this.send(o, msg);
   }
 
+  /** The loser picks a shot and drinks it. Returns whether they're out, null if the game stopped. */
+  async drinkFor(loser) {
+    let glass;
+    if (loser.member.bot) {
+      this.broadcast({ t: 'choose', seat: loser.seat, remaining: loser.glasses, ms: 0 });
+      await this.sleep(1400);
+      glass = loser.glasses[rnd(loser.glasses.length)];
+    } else {
+      this.broadcast({ t: 'choose', seat: loser.seat, remaining: loser.glasses, ms: PICK_MS });
+      glass = await this.humanPick(loser);
+    }
+    if (this.stopped || glass == null) return null;
+    loser.glasses = loser.glasses.filter((g) => g !== glass);
+    loser.drinks++;
+    const out = glass === loser.spiked;
+    if (out) { loser.alive = false; loser.hand = []; }
+    // died: a random other living player comments on it (same speaker and line for everyone)
+    let quip = null;
+    if (out) {
+      const others = this.alive().filter((o) => o !== loser);
+      if (others.length) quip = { seat: others[rnd(others.length)].seat, line: rnd(1000) };
+    }
+    this.broadcast({ t: 'drink', seat: loser.seat, glass, out, quip });
+    // safe: ~4 s drink animation + the survivor's voice line (up to ~3 s) before the next round
+    // out: the comment starts ~5.4 s in and lasts up to ~3 s
+    await this.sleep(out ? 9600 : 8400);
+    return out;
+  }
+
   botDecide(p) {
     const valid = [], junk = [];
     p.hand.forEach((c, i) => (this.isValid(c) ? valid : junk).push(i));
     const last = this.last;
-    if (last) {
+    if (last && this.players[last.seat].hand.length > 0) {
       const n = last.cards.length;
       const target = this.players[last.seat];
       // PER_RANK of the table rank exist; whatever I hold, they can't have.
@@ -192,7 +221,6 @@ export class Game {
       let prob = [0, 0.1, 0.24, 0.46][n] + valid.length * 0.06 + p.doubt;
       if (target.claims > possible) prob = 1;
       else if (target.claims >= 4) prob += 0.2;
-      if (target.hand.length === 0) prob += 0.3;
       if (valid.length === 0) prob += 0.12;
       if (Math.random() < prob) return { call: true };
     }
@@ -259,22 +287,21 @@ export class Game {
       const p = this.players[cur];
       if (!p.alive || p.hand.length === 0) { cur = this.nextSeat(cur); continue; }
 
+      // whoever got rid of all their cards is safe this round: they are skipped
+      // and their last play can't be called. The last one still holding cards
+      // (everyone else emptied their hand) loses the round and drinks.
       const othersWithCards = this.players.some((o) => o !== p && o.alive && o.hand.length > 0);
-      const mustCall = !othersWithCards && !!this.last;
-      const canCall = !!this.last;
-      let action;
-      if (mustCall && p.member.bot) {
-        this.broadcast({ t: 'turn', seat: cur, canCall: true, mustCall: true, ms: 0 });
-        await this.sleep(2200);
-        action = { call: true };
-      } else if (mustCall) {
-        // a human presses LIAR themselves (only that is allowed); called for them on timeout
-        this.broadcast({ t: 'turn', seat: cur, canCall: true, mustCall: true, ms: FORCED_MS });
-        action = await this.humanAct(p, true, true);
-      } else {
-        this.broadcast({ t: 'turn', seat: cur, canCall, mustCall: false, ms: TURN_MS });
-        action = p.member.bot ? await this.botAct(p) : await this.humanAct(p, canCall);
+      if (!othersWithCards && this.players.filter((o) => o.alive).length > 1) {
+        this.broadcast({ t: 'stuck', seat: cur });
+        await this.sleep(3200);
+        if (this.stopped) return starter;
+        const r = await this.drinkFor(p);
+        if (r == null) return starter;
+        return this.nextSeat(cur); // the next player starts the next round
       }
+      const canCall = !!this.last && this.players[this.last.seat].hand.length > 0;
+      this.broadcast({ t: 'turn', seat: cur, canCall, mustCall: false, ms: TURN_MS });
+      const action = p.member.bot ? await this.botAct(p) : await this.humanAct(p, canCall);
       if (this.stopped || !action) return starter;
 
       if (action.call) {
@@ -283,34 +310,11 @@ export class Game {
         const loser = truth ? p : target;
         this.broadcast({
           t: 'called', caller: cur, target: target.seat, cards: this.last.cards,
-          truth, loser: loser.seat, forced: mustCall,
+          truth, loser: loser.seat,
         });
         await this.sleep(6200);
         if (this.stopped) return starter;
-        let glass;
-        if (loser.member.bot) {
-          this.broadcast({ t: 'choose', seat: loser.seat, remaining: loser.glasses, ms: 0 });
-          await this.sleep(1400);
-          glass = loser.glasses[rnd(loser.glasses.length)];
-        } else {
-          this.broadcast({ t: 'choose', seat: loser.seat, remaining: loser.glasses, ms: PICK_MS });
-          glass = await this.humanPick(loser);
-        }
-        if (this.stopped || glass == null) return starter;
-        loser.glasses = loser.glasses.filter((g) => g !== glass);
-        loser.drinks++;
-        const out = glass === loser.spiked;
-        if (out) { loser.alive = false; loser.hand = []; }
-        // died: a random other living player comments on it (same speaker and line for everyone)
-        let quip = null;
-        if (out) {
-          const others = this.alive().filter((o) => o !== loser);
-          if (others.length) quip = { seat: others[rnd(others.length)].seat, line: rnd(1000) };
-        }
-        this.broadcast({ t: 'drink', seat: loser.seat, glass, out, quip });
-        // safe: ~4 s drink animation + the survivor's voice line (up to ~3 s) before the next round
-        // out: the comment starts ~5.4 s in and lasts up to ~3 s
-        await this.sleep(out ? 9600 : 8400);
+        if ((await this.drinkFor(loser)) == null) return starter;
         // whoever was right starts the next round: the caller if the liar was caught,
         // the accused if they told the truth (the winner of the call never drank, so is alive)
         return truth ? target.seat : p.seat;

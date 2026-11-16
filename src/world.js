@@ -815,7 +815,11 @@ export class World {
     const felt = new THREE.Mesh(new THREE.CircleGeometry(0.75, 72), std({ map: T.feltTexture(), roughness: 0.96 }));
     felt.rotation.x = -Math.PI / 2; felt.position.y = TABLE_Y; felt.receiveShadow = true;
     s.add(felt);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.785, 0.038, 14, 80), std({ color: 0x24110d, roughness: 0.35, metalness: 0.1 }));
+    // padded rim in dark mahogany: grain running around the ring (texture turned
+    // a quarter so its grain follows the ring), tinted so it stays deep brown
+    const rimTex = T.woodTexture('#5a2a18', '#1a0806', 2, [16, 1]);
+    rimTex.center.set(0.5, 0.5); rimTex.rotation = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.785, 0.038, 14, 80), std({ map: rimTex, color: new THREE.Color(0.36, 0.3, 0.28), roughness: 0.38, metalness: 0.05 }));
     rim.rotation.x = Math.PI / 2; rim.position.y = TABLE_Y + 0.004; rim.castShadow = rim.receiveShadow = true;
     s.add(rim);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.7, 20), wood);

@@ -580,6 +580,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 addEventListener('keydown', (e) => {
+  // game over: E goes back to the table, no mouse needed
+  if (!$('end').classList.contains('hidden') && e.key.toLowerCase() === 'e' && !e.repeat) { $('btn-back').click(); return; }
   if (!G) return;
   if (e.key === 'Escape') {
     if (e.repeat) return;
@@ -714,7 +716,11 @@ const handlers = {
     // voice lines in a row: "2 Queens" (whoever laid them), "Huh, I'm outta cards" (same
     // player, if that was their last), "Ain't no way" (another player, after 3 cards)
     let next = sfx.claim(ev.count, G.tableRank, voiceFrom(ev.seat));
-    if (ev.counts[ev.seat] === 0) next = sfx.outOfCards(voiceFrom(ev.seat), next);
+    if (ev.counts[ev.seat] === 0) {
+      next = sfx.outOfCards(voiceFrom(ev.seat), next);
+      // out of cards: safe for the rest of the round, skipped until the next one
+      announce(ev.seat === G.me ? 'You are out of cards' : `${nameOf(ev.seat)} is out of cards`, 'Safe this round', 'good');
+    }
     if (ev.quip) sfx.threeCards(ev.quip.line, voiceFrom(ev.quip.seat), next);
     log(`${nameOf(ev.seat)} laid ${claim}.`);
     if (ev.tell) world.setExpr(c, 'nervous', 1.6);
@@ -726,6 +732,18 @@ const handlers = {
       G.lastPick = null;
     }
     await world.playCards(c, ev.count, ev.seat === G.me ? G.hand : null, picked);
+  },
+
+  /** Everyone else emptied their hand: the last one holding cards drinks. */
+  async stuck(ev) {
+    G.turn = -1;
+    refreshTags();
+    refreshActions();
+    world.setTurn(-1);
+    world.setExpr(chairOf(ev.seat), 'shock', 3);
+    const me = ev.seat === G.me;
+    announce(me ? 'You are the last one holding cards' : `${nameOf(ev.seat)} is the last one holding cards`, me ? 'Drink' : 'Drinks', 'bad');
+    log(`${nameOf(ev.seat)} was the last one holding cards.`);
   },
 
   async called(ev) {
