@@ -51,4 +51,6 @@ export const ROSTER = [
   { id: 'eggmannega', name: 'Eggman Nega', color: '#5fc8ff', hold: { x: 0.2, y: 0.8 }, portrait: { y: 0.0, dist: 1.0 } },
   { id: 'mario', name: 'Mario', color: '#ff3b3b', rig: 'static', pose: 'sit', height: 2.0, tpose: true, hip: 0.32, knee: 0.15, portrait: { y: -0.22, dist: 2.4 } },
   { id: 'niko', name: 'Niko', color: '#c9a86a', rig: 'static', pose: 'sit', height: 1.8, tpose: true, bake: true },
+  { id: 'bigboss', name: 'Big Boss', color: '#9aa86a' },
+  { id: 'ramsay', name: 'Gordon Ramsay', color: '#f2f2f2' },
 ];
