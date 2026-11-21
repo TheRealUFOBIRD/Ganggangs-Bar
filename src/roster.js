@@ -47,4 +47,5 @@ export const ROSTER = [
   { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.42, yaw: 40, portrait: { y: 0.0, dist: 1.15 } },
   { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'sit', height: 1.9, tpose: true, back: 0.14, portrait: { y: -0.16, dist: 1.35 } },
   { id: 'eggmannega', name: 'Eggman Nega', color: '#5fc8ff', hold: { x: 0.2, y: 0.8 }, portrait: { y: 0.0, dist: 1.0 } },
+  { id: 'mario', name: 'Mario', color: '#ff3b3b', rig: 'static', pose: 'sit', height: 2.0, tpose: true, hip: 0.32, knee: 0.15, portrait: { y: -0.22, dist: 2.4 } },
 ];
