@@ -506,8 +506,38 @@ export class ModelCharacter {
     // pose doesn't match his mesh): show skinned meshes as plain meshes.
     const skinned = [];
     model.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
+    if (e.bake) { model.updateMatrixWorld(true); skinned.forEach((o) => o.skeleton.update()); }
     for (const o of skinned) {
-      const m = new THREE.Mesh(o.geometry, o.material);
+      // bake: the mesh only looks right with its skeleton applied (Niko): apply
+      // the rest pose to every vertex once, then keep it as a plain mesh
+      let geo = o.geometry;
+      if (e.bake) {
+        geo = geo.clone();
+        const p = geo.attributes.position, v = new V3();
+        // per vertex: the bone-weighted skin matrix, applied to the position and
+        // the normal (fresh float buffers: compressed exports store them as
+        // normalised integers, which would clip the baked values)
+        const n = geo.attributes.normal, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+        const bones = o.skeleton.bones.map((b, j) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, o.skeleton.boneInverses[j]));
+        const pos = new Float32Array(p.count * 3), nor = n ? new Float32Array(p.count * 3) : null;
+        const M = new THREE.Matrix4(), N = new THREE.Matrix3();
+        for (let i = 0; i < p.count; i++) {
+          M.elements.fill(0);
+          for (let k = 0; k < 4; k++) {
+            const w = sw.getComponent(i, k);
+            if (!w) continue;
+            const e = bones[si.getComponent(i, k)].elements;
+            for (let q = 0; q < 16; q++) M.elements[q] += e[q] * w;
+          }
+          M.premultiply(o.bindMatrixInverse).multiply(o.bindMatrix);
+          v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(pos, i * 3);
+          if (n) v.fromBufferAttribute(n, i).applyMatrix3(N.setFromMatrix4(M)).normalize().toArray(nor, i * 3);
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        if (n) geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); else geo.computeVertexNormals();
+        geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight');
+      }
+      const m = new THREE.Mesh(geo, o.material);
       m.name = o.name;
       m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;

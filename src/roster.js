@@ -23,6 +23,8 @@
 //   shoulder with tpose: where the arms start, as a fraction of the height (only for
 //           bodies that are not human-shaped, e.g. SpongeBob)
 //   back    static models only: sit this many metres further back from the table
+//   bake    static models whose mesh only looks right with its skeleton applied:
+//           the rest pose is baked into the mesh once (Niko)
 //   meshFix / palmsUp  fixes for broken exports: rescale/mirror parts by
 //             material name, or hands whose rest pose has the palms up (see characters.js)
 //   hold    rigged models: where the left hand holds the cards, { x: to the side, y: height }
@@ -48,4 +50,5 @@ export const ROSTER = [
   { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'sit', height: 1.9, tpose: true, back: 0.14, portrait: { y: -0.16, dist: 1.35 } },
   { id: 'eggmannega', name: 'Eggman Nega', color: '#5fc8ff', hold: { x: 0.2, y: 0.8 }, portrait: { y: 0.0, dist: 1.0 } },
   { id: 'mario', name: 'Mario', color: '#ff3b3b', rig: 'static', pose: 'sit', height: 2.0, tpose: true, hip: 0.32, knee: 0.15, portrait: { y: -0.22, dist: 2.4 } },
+  { id: 'niko', name: 'Niko', color: '#c9a86a', rig: 'static', pose: 'sit', height: 1.8, tpose: true, bake: true },
 ];
