@@ -25,6 +25,8 @@
 //   back    static models only: sit this many metres further back from the table
 //   meshFix / palmsUp  fixes for broken exports: rescale/mirror parts by
 //             material name, or hands whose rest pose has the palms up (see characters.js)
+//   hold    rigged models: where the left hand holds the cards, { x: to the side, y: height }
+//           in metres (default 0.1 / 0.985): lower it for short, cartoon bodies
 //   portrait  framing for the profile picture tool: { y: aim up/down (m), dist (m),
 //             up: camera height as a fraction of dist, negative looks up from below,
 //             pitch: head tilt for the photo, > 0 lifts the chin }
@@ -44,4 +46,5 @@ export const ROSTER = [
   { id: 'walle', name: 'WALL-E', color: '#e0a040', rig: 'static', pose: 'seat', height: 0.75, yaw: 270, portrait: { y: 0.16, dist: 1.05 } },
   { id: 'maxwell', name: 'Maxwell', color: '#d9d9d9', rig: 'static', pose: 'seat', height: 0.42, yaw: 40, portrait: { y: 0.0, dist: 1.15 } },
   { id: 'squidhouse', name: 'Squidward', color: '#6fb2d6', rig: 'static', pose: 'sit', height: 1.9, tpose: true, back: 0.14, portrait: { y: -0.16, dist: 1.35 } },
+  { id: 'eggmannega', name: 'Eggman Nega', color: '#5fc8ff', hold: { x: 0.2, y: 0.8 }, portrait: { y: 0.0, dist: 1.0 } },
 ];

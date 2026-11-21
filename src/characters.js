@@ -860,7 +860,7 @@ export class ModelCharacter {
     const hold = this.holdOverride
       ? this.holdOverride.clone()
       : this.standing ? new V3(sL * 0.24, 1.1 + breathe * 0.003, 0.34)
-      : new V3(sL * 0.1 + sway * 0.006, 0.985 + breathe * 0.004, 0.33 + this.lean * 0.05);
+      : new V3(sL * ((this.entry.hold && this.entry.hold.x) ?? 0.1) + sway * 0.006, ((this.entry.hold && this.entry.hold.y) ?? 0.985) + breathe * 0.004, 0.33 + this.lean * 0.05);
     ik(b.L.arm, b.L.fore, b.L.hand, toWorld(hold), D(sL * 0.6, -1, -0.25));
     this.orientHand('L', D(-sL * 0.3, 0.9, 0.3), D(-sL * 0.25, -0.2, -1));
     this.curl('L', 0.55);
