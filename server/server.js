@@ -294,7 +294,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json', '.glb': 'model/gltf-binary',
-  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.woff2': 'font/woff2', '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.opus': 'audio/ogg', '.m4a': 'audio/mp4', '.woff2': 'font/woff2', '.jpg': 'image/jpeg',
 };
 
 function json(res, code, body) {
@@ -342,13 +342,13 @@ function serveStatic(req, urlPath, res) {
   });
 }
 
-/** Songs for the bar radio: every .mp3 in assets/music (titles from playlist.json when present). */
+/** Songs for the bar radio: every song (.webm Opus, .mp3, …) in assets/music (titles from playlist.json when present). */
 function musicList() {
   const dir = path.join(ROOT, 'assets', 'music');
   const titles = {};
   try { for (const e of JSON.parse(fs.readFileSync(path.join(dir, 'playlist.json'), 'utf8'))) titles[e.file] = e.title; } catch { /* optional */ }
   let files = [];
-  try { files = fs.readdirSync(dir).filter((f) => /\.(mp3|ogg|m4a)$/i.test(f)); } catch { /* no music */ }
+  try { files = fs.readdirSync(dir).filter((f) => /\.(mp3|ogg|m4a|webm|opus)$/i.test(f)); } catch { /* no music */ }
   return files.map((f) => ({ url: `assets/music/${encodeURIComponent(f)}`, title: titles[f] || f.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') }));
 }
 

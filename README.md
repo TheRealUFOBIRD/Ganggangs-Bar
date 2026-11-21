@@ -67,7 +67,7 @@ The server bundles `src/` into `dist/game.js` with esbuild every time it starts,
 | `src/post.js` | Post-processing: ambient occlusion (GTAO), bloom, lens pass |
 | `src/radio.js` | The bar radio: plays `assets/music` in random order, quietly, from the radio's position |
 | `assets/models/` | Character models (GLB) |
-| `assets/music/` | Radio songs (64 kbps mono MP3) + `playlist.json` with display titles |
+| `assets/music/` | Radio songs (32 kbps mono Opus in WebM) + `playlist.json` with display titles |
 | `assets/fonts/` | Playfair Display + Barlow (SIL Open Font License) |
 
 ## Hosting on Google AI Studio
