@@ -459,6 +459,10 @@ $('btn-back').onclick = () => { show('end', false); G = null; if (lobby) { rende
 // phones and tablets: touch to look and tap to pick, on-screen buttons
 const TOUCH = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
 document.body.classList.toggle('touch', TOUCH);
+// phones (not tablets) get their own compact layout (style.css: "phone UI")
+const phoneCheck = () => document.body.classList.toggle('phone', TOUCH && Math.min(innerWidth, innerHeight) <= 600);
+phoneCheck();
+addEventListener('resize', phoneCheck);
 
 const toggles = {
   buttons: store.get('gg-buttons', TOUCH ? '1' : '0') === '1',
@@ -597,7 +601,7 @@ document.querySelector('.deck-hint').onclick = () => showDeck(!$('deck-info').cl
 /** Every frame: the Play / LIAR buttons float just above your cards. */
 function placeFloatActions() {
   const box = $('float-actions');
-  const on = (toggles.buttons || TOUCH) && G && G.myTurn && G.alive[G.me] && !G.readyPhase && !G.picking;
+  const on = (toggles.buttons || TOUCH) && !menuOpen && G && G.myTurn && G.alive[G.me] && !G.readyPhase && !G.picking;
   const pos = on ? world.fanScreen() : null;
   box.classList.toggle('show', !!pos);
   if (pos) {
@@ -611,7 +615,7 @@ function placeFloatActions() {
     const aimed = !TOUCH && locked() ? aimedButton() : null;
     for (const b of box.querySelectorAll('.fa-btn')) b.classList.toggle('aim', b === aimed);
   }
-  $('watch-nav').classList.toggle('show', !!(G && G.alive && !G.alive[G.me]));
+  $('watch-nav').classList.toggle('show', !!(!menuOpen && G && G.alive && !G.alive[G.me]));
 }
 
 // touch: drag to look around, tap to pick a card / a shot

@@ -930,7 +930,7 @@ body.touch #log { display: none; }
 @media (orientation: portrait) {
   body.touch .topbar { transform: scale(0.85); transform-origin: top; }
   body.touch .prompt { transform: scale(0.85); transform-origin: bottom; max-width: calc(100vw - 24px); }
-  body.touch #me-card { position: fixed; top: 52px; left: 8px; transform: scale(0.75); transform-origin: top left; z-index: 11; } /* clear of your cards */
+  body.touch #me-card { position: fixed; top: 52px; left: 8px; transform: scale(0.75); transform-origin: top left; } /* clear of your cards */
   body.touch .deck-info { min-width: 0; width: calc(100vw - 32px); padding: 18px 14px; }
   body.touch .deck-rows { gap: 22px; }
   body.touch .deck-row b { font-size: 44px; }
@@ -942,3 +942,119 @@ body.touch #log { display: none; }
   body.touch .prompt { transform: scale(0.85); transform-origin: bottom; }
   body.touch .watch-nav { bottom: 96px; }
 }
+
+/* ======================================================================
+   phone UI: body.phone (touch screen, short side up to 600 px). Its own
+   compact layout for every screen; desktop and tablets are unaffected.
+   ====================================================================== */
+body.phone { --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
+body.phone .screen { padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); gap: 10px; }
+/* inputs at 16 px: smaller ones make iOS zoom into the page while typing */
+body.phone input:not([type=checkbox]):not([type=range]) { font-size: 16px !important; }
+
+/* ---- main menu: small sign on top, the panel as a full-width sheet */
+body.phone #menu .brand h1 { font-size: 48px; }
+body.phone #menu .brand-bar { font-size: 18px; }
+body.phone #menu .brand { margin-top: 2vh; }
+body.phone #menu.attract .brand { margin-top: 20vh; }
+body.phone .panel.mm { width: 100% !important; max-width: 540px; padding: 18px 16px 16px !important; border-radius: 18px; }
+body.phone #menu .menu-panel { margin: 10px 0 0; }
+body.phone .mm-title { margin: 14px 0 8px !important; }
+body.phone .mm-cta { min-height: 52px; }
+body.phone .lobby-list { max-height: 28vh; overflow-y: auto; }
+body.phone .rules { font-size: 14px; }
+
+/* ---- lobby: two seats per row, characters in one swipeable row, Start pinned to the bottom */
+body.phone #lobby .lobby-panel { padding-bottom: 96px !important; }
+body.phone #lobby .ticket { padding: 10px 14px; }
+body.phone #lobby .big-code { font-size: 34px; }
+body.phone #lobby .ticket .btn { padding: 10px 12px; font-size: 13px; }
+body.phone #lobby .slots { grid-template-columns: 1fr 1fr; gap: 6px; }
+body.phone #lobby .slot { min-height: 0; padding: 6px 8px; gap: 8px; flex-wrap: wrap; }
+body.phone #lobby .slot .avatar { width: 34px !important; height: 34px !important; }
+body.phone #lobby .slot-who b { font-size: 14px; }
+body.phone #lobby .slot .badges .badge { font-size: 9px; padding: 1px 5px; }
+body.phone #lobby .slot .link { font-size: 11px; }
+body.phone #lobby .slot.open { justify-content: center; }
+body.phone #lobby .slot .muted { font-size: 12px; flex: none; }
+body.phone #lobby .chars {
+  display: flex; grid-template-columns: none; overflow-x: auto; overflow-y: hidden; max-height: none;
+  gap: 8px; padding: 4px 2px 10px; margin-bottom: 8px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+}
+body.phone #lobby .chars .char { flex: 0 0 66px; scroll-snap-align: start; }
+body.phone #host-controls {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; margin: 0; gap: 10px;
+  padding: 10px 12px calc(10px + var(--safe-b)); background: rgba(14, 10, 12, 0.94);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid rgba(214, 168, 79, 0.35);
+}
+body.phone #host-controls .mm-cta-wrap { flex: 1; }
+body.phone #host-controls .mm-cta { width: 100%; }
+body.phone #lobby .hint { font-size: 13px; }
+
+/* ---- options: a scrolling sheet, every row full width */
+body.phone #options { padding: calc(8px + var(--safe-t)) 8px calc(8px + var(--safe-b)); align-items: flex-start; overflow-y: auto; }
+body.phone .options-panel { max-height: none; }
+body.phone .opt-row { flex-wrap: wrap; gap: 10px; padding: 10px 0; }
+body.phone .opt-row input[type=range] { width: 100% !important; flex: 1 1 100%; }
+body.phone .opt-row .seg { flex: 1 1 100%; display: flex; }
+body.phone .opt-row .seg button { flex: 1; min-height: 40px; }
+
+/* ---- in game: smaller chrome, more table */
+body.phone .topbar { top: calc(6px + var(--safe-t)); left: 8px; right: 8px; }
+body.phone .round-chip { padding: 5px 10px; }
+body.phone .round-chip b { font-size: 17px; }
+body.phone .chip-btn { padding: 7px 11px; font-size: 12px; }
+body.phone .tag { padding: 4px 8px 5px; border-radius: 8px; }
+body.phone .tag-name { font-size: 13px; }
+body.phone .tag-meta { gap: 6px; margin-top: 3px; }
+body.phone .shots i { width: 4px; height: 7px; }
+body.phone .cards { height: 11px; }
+body.phone .cards i { width: 7px; height: 10px; }
+body.phone .bubble { font-size: 13px; padding: 5px 9px; }
+body.phone .bottom { grid-template-columns: 1fr; left: 8px; right: 8px; bottom: calc(8px + var(--safe-b)); gap: 6px; }
+body.phone .prompt { transform: none !important; max-width: none; padding: 8px 12px; }
+body.phone .status { font-size: 13px; }
+body.phone #me-card { position: fixed; top: calc(46px + var(--safe-t)); left: 8px; transform: scale(0.72); transform-origin: top left; }
+body.phone .picker { width: calc(100vw - 24px); padding: 12px 14px; }
+body.phone .picker h3 { font-size: 22px; margin: 2px 0; }
+body.phone .picker p { font-size: 13px; margin: 4px 0 8px; }
+body.phone .ready-pop .btn { font-size: 20px; padding: 16px 30px; }
+body.phone .end-panel h2 { font-size: 34px; }
+body.phone .toast { max-width: calc(100vw - 24px); font-size: 14px; }
+body.phone .float-actions { gap: 8px; }
+body.phone .fa-btn { font-size: 16px; padding: 13px 18px; border-radius: 14px; }
+body.phone .watch-nav { bottom: calc(86px + var(--safe-b)); }
+body.phone .deck-info { min-width: 0; width: min(420px, calc(100vw - 24px)); padding: 16px 12px; }
+body.phone .deck-rows { gap: 20px; }
+body.phone .deck-row b { font-size: 42px; }
+
+/* phone held sideways: very little height */
+@media (orientation: landscape) {
+  body.phone #menu:not(.attract) .brand { display: none; }
+  body.phone #menu .menu-panel { margin-top: 0; }
+  body.phone .lobby-list { max-height: 40vh; }
+  body.phone #me-card { top: calc(40px + var(--safe-t)); transform: scale(0.6); }
+  body.phone .bottom { left: 22%; right: 22%; }
+  body.phone .watch-nav { bottom: calc(66px + var(--safe-b)); }
+  body.phone .deck-row b { font-size: 34px; }
+}
+body.phone #menu .menu-panel .row:has(#create-pw) { flex-wrap: wrap; }
+body.phone #menu .menu-panel .row:has(#create-pw) .grow { flex: 1 1 100%; }
+body.phone #menu .code-input { min-width: 0; }
+/* seats: avatar left, name on top, badges and Remove on a second line */
+body.phone #lobby .slot:not(.open) {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: 'av who who' 'av badges link';
+  align-items: center; column-gap: 8px; row-gap: 2px;
+}
+body.phone #lobby .slot .avatar { grid-area: av; }
+body.phone #lobby .slot-who { grid-area: who; min-width: 0; }
+body.phone #lobby .slot-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.phone #lobby .slot .badges { grid-area: badges; display: flex; gap: 3px; }
+body.phone #lobby .slot .link { grid-area: link; }
+/* host bar: Add bot + Public on one line, Start full width below */
+body.phone #host-controls { flex-wrap: wrap; }
+body.phone #host-controls > .grow { display: none; }
+body.phone #host-controls .mm-cta-wrap { flex: 1 1 100%; order: 3; }
+body.phone #host-controls #btn-bot { flex: 1; }
+body.phone #lobby .lobby-panel { padding-bottom: 150px !important; }
+.fa-btn { white-space: nowrap; }
