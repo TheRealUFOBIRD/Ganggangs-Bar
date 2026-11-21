@@ -926,13 +926,16 @@ body.touch .deck-hint { pointer-events: auto; }
 body.touch .fa-btn { font-size: 17px; padding: 14px 22px; }
 body.touch .bottom .actions { display: none; } /* the floating buttons replace the bar */
 body.touch #log { display: none; }
-.rotate { display: none; }
+/* phone held upright: everything a bit smaller, panels fit the width */
 @media (orientation: portrait) {
-  body.touch .rotate {
-    display: flex; position: fixed; inset: 0; z-index: 100; align-items: center; justify-content: center; text-align: center;
-    background: rgba(10, 7, 9, 0.94); color: #f1e6cf; font: 700 20px var(--cond); letter-spacing: 0.1em; text-transform: uppercase;
-  }
-  body.touch .rotate b { display: block; font-size: 64px; color: #d6a84f; margin-bottom: 10px; }
+  body.touch .topbar { transform: scale(0.85); transform-origin: top; }
+  body.touch .prompt { transform: scale(0.85); transform-origin: bottom; max-width: calc(100vw - 24px); }
+  body.touch #me-card { position: fixed; top: 52px; left: 8px; transform: scale(0.75); transform-origin: top left; z-index: 11; } /* clear of your cards */
+  body.touch .deck-info { min-width: 0; width: calc(100vw - 32px); padding: 18px 14px; }
+  body.touch .deck-rows { gap: 22px; }
+  body.touch .deck-row b { font-size: 44px; }
+  body.touch .fa-btn { font-size: 16px; padding: 13px 18px; }
+  body.touch .watch-nav { bottom: 130px; }
 }
 @media (max-height: 500px) {
   body.touch .topbar { transform: scale(0.85); transform-origin: top; }

@@ -1328,7 +1328,7 @@ export class World {
     this.camera.aspect = w / h;
     // keep a usable horizontal field of view on narrow windows
     const need = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(48)) / this.camera.aspect);
-    this.baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 62, 95);
+    this.baseFov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(need), 62, this.camera.aspect < 1 ? 115 : 95); // upright phone: wider, so the table still fits
     this.camera.fov = this.baseFov * (1 - 0.4 * (this.zoomT || 0));
     this.camera.updateProjectionMatrix();
     this.post.setSize(w, h, pr);
@@ -1418,11 +1418,18 @@ export class World {
   /** Screen position (px) just above your floating cards, or null when they are hidden. */
   fanScreen() {
     if (!this.myFan.visible) return null;
-    const p = this.myFan.getWorldPosition(new V3());
-    p.y += 0.1;
-    p.project(this.camera);
-    if (p.z > 1) return null;
-    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+    // the cards' outline on screen: the buttons go just above its top edge
+    const box = new THREE.Box3().setFromObject(this.myFan);
+    if (box.isEmpty()) return null;
+    let top = Infinity, minX = Infinity, maxX = -Infinity;
+    const p = new V3();
+    for (let i = 0; i < 8; i++) {
+      p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera);
+      if (p.z > 1) return null;
+      const x = (p.x * 0.5 + 0.5) * innerWidth, y = (-p.y * 0.5 + 0.5) * innerHeight;
+      top = Math.min(top, y); minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    }
+    return { x: (minX + maxX) / 2, y: Math.max(top - 12, 60) };
   }
 
   /** Picks whatever is under a screen point (NDC -1..1), e.g. a tap on a phone. */
