@@ -892,3 +892,50 @@ body:not(.in-game) #ui .toast { left: auto; right: 34px; bottom: 34px; transform
 .deck-row b { font-size: 64px; }
 .deck-row span { font-size: 17px; }
 .deck-note { font-size: 16px; }
+
+/* ---------- buttons floating above your cards (Options; always on for touch) */
+.float-actions {
+  position: fixed; z-index: 12; display: flex; gap: 10px; transform: translate(-50%, -100%);
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.float-actions.show { opacity: 1; pointer-events: auto; }
+.fa-btn {
+  font: 800 15px var(--cond); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer;
+  padding: 10px 18px; border: 0; border-radius: 12px; color: #22150a;
+  background: linear-gradient(180deg, #f6e3b0, #d6a84f); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: transform .1s, filter .1s, opacity .15s;
+}
+.fa-btn.liar { color: #fff; background: linear-gradient(180deg, #ff6a6a, #c4202c); }
+.fa-btn:disabled { opacity: 0.45; cursor: default; }
+.fa-btn[hidden] { display: none; }
+.fa-btn.aim:not(:disabled), .fa-btn:not(:disabled):hover { transform: scale(1.08); filter: brightness(1.12); }
+.fa-btn kbd { margin: 0 4px; }
+/* out of the game: previous / next player */
+.watch-nav { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 12; display: none; gap: 14px; }
+.watch-nav.show { display: flex; }
+.watch-nav .fa-btn { color: #f1e6cf; background: rgba(16, 11, 15, 0.62); box-shadow: inset 0 0 0 1px rgba(214, 168, 79, 0.45); }
+body:not(.touch) .watch-nav { pointer-events: none; } /* desktop: A / D (the mouse is captured) */
+.deck-hint { cursor: pointer; }
+.touch-only { display: none; }
+
+/* ---------- phones and tablets */
+body.touch .touch-only { display: inline; }
+body.touch .mouse-only, body.touch kbd { display: none !important; }
+body.touch #scene { touch-action: none; }
+body.touch .deck-hint { pointer-events: auto; }
+body.touch .fa-btn { font-size: 17px; padding: 14px 22px; }
+body.touch .bottom .actions { display: none; } /* the floating buttons replace the bar */
+body.touch #log { display: none; }
+.rotate { display: none; }
+@media (orientation: portrait) {
+  body.touch .rotate {
+    display: flex; position: fixed; inset: 0; z-index: 100; align-items: center; justify-content: center; text-align: center;
+    background: rgba(10, 7, 9, 0.94); color: #f1e6cf; font: 700 20px var(--cond); letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  body.touch .rotate b { display: block; font-size: 64px; color: #d6a84f; margin-bottom: 10px; }
+}
+@media (max-height: 500px) {
+  body.touch .topbar { transform: scale(0.85); transform-origin: top; }
+  body.touch .prompt { transform: scale(0.85); transform-origin: bottom; }
+  body.touch .watch-nav { bottom: 96px; }
+}

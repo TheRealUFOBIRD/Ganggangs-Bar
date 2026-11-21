@@ -388,7 +388,7 @@ function refreshActions() {
   let status = '';
   if (G.readyPhase) {
     const n = G.ready ? G.ready.filter(Boolean).length : 0;
-    status = G.ready && G.ready[G.me] ? `Waiting for the others · ${n} of ${G.ready.length} ready` : `Press E when you're ready · ${n} of ${G.ready.length} ready`;
+    status = G.ready && G.ready[G.me] ? `Waiting for the others · ${n} of ${G.ready.length} ready` : `${TOUCH ? 'Tap Ready up' : 'Press E'} when you're ready · ${n} of ${G.ready.length} ready`;
   } else if (!G.alive[G.me]) status = 'You are out. Look around and enjoy the show.';
   else if (mine) status = `Your turn · the table wants ${rank.plural}`;
   else if (G.turn != null && G.turn >= 0) status = `${nameOf(G.turn)} ${G.turn === G.me ? 'are' : 'is'} thinking…`;
@@ -456,13 +456,18 @@ $('btn-back').onclick = () => { show('end', false); G = null; if (lobby) { rende
 // ---------------------------------------------------------- settings
 // Personal settings: stored in this browser only, never sent to the server,
 // so each player's choices affect only their own game.
+// phones and tablets: touch to look and tap to pick, on-screen buttons
+const TOUCH = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
+document.body.classList.toggle('touch', TOUCH);
+
 const toggles = {
+  buttons: store.get('gg-buttons', TOUCH ? '1' : '0') === '1',
   sound: store.get('gg-sound', '1') === '1',
   music: store.get('gg-music', '1') === '1',
   soundVol: Number(store.get('gg-sound-vol', '70')),
   musicVol: Number(store.get('gg-music-vol', '50')),
   sens: Number(store.get('gg-sens', '5')),
-  quality: store.get('gg-quality', 'high'),
+  quality: store.get('gg-quality', TOUCH ? 'low' : 'high'), // phones: light by default
   aa: store.get('gg-aa', 'off'),
 };
 const mouseSens = () => MOUSE_SENS * (0.25 + toggles.sens * 0.15); // 1..10, 5 = default
@@ -482,6 +487,8 @@ function applySettings() {
   $('opt-music-vol').value = toggles.musicVol;
   $('opt-sound-vol').value = toggles.soundVol;
   $('opt-sens').value = toggles.sens;
+  $('opt-buttons').checked = toggles.buttons || TOUCH;
+  $('opt-buttons').disabled = TOUCH; // a phone has no keys: the buttons stay on
   $('opt-sens-val').textContent = String(toggles.sens);
   document.querySelectorAll('input[type=range]').forEach(paintRange);
   $('opt-music-vol').disabled = !toggles.music;
@@ -496,6 +503,7 @@ $('opt-music-vol').oninput = (e) => saveSetting('musicVol', 'gg-music-vol', Numb
 $('opt-sound-vol').oninput = (e) => saveSetting('soundVol', 'gg-sound-vol', Number(e.target.value));
 $('opt-sound-vol').onchange = () => sfx.play('select');
 $('opt-sens').oninput = (e) => saveSetting('sens', 'gg-sens', Number(e.target.value));
+$('opt-buttons').onchange = (e) => { saveSetting('buttons', 'gg-buttons', e.target.checked); sfx.play('click'); };
 for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => { saveSetting('quality', 'gg-quality', b.dataset.quality); sfx.play('click'); };
 for (const b of document.querySelectorAll('[data-aa]')) b.onclick = () => { saveSetting('aa', 'gg-aa', b.dataset.aa); sfx.play('click'); };
 
@@ -557,6 +565,8 @@ function capture() {
 // during a right-button zoom was lost.
 canvas.addEventListener('mousedown', (e) => {
   if (!inGame() || menuOpen) return;
+  if (performance.now() - lastTouch < 800) return; // the browser's copy of a tap
+  if (e.button === 0) { const b = aimedButton(); if (b) { b.click(); capture(); return; } }
   if (e.button === 2) { rightDown = true; world.zooming = true; return; }
   if (e.button !== 0) return;
   interact();
@@ -569,6 +579,80 @@ addEventListener('mouseup', (e) => {
   rightDown = false; world.zooming = false;
 });
 addEventListener('blur', () => { rightDown = false; world.zooming = false; showDeck(false); });
+
+// ------------------------------------------------- floating buttons, touch
+/** The floating button under the crosshair (the mouse is captured), if any. */
+function aimedButton() {
+  if (!(toggles.buttons || TOUCH)) return null;
+  const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  const b = el && el.closest('.fa-btn');
+  return b && !b.disabled && b.offsetParent ? b : null;
+}
+$('fa-play').onclick = () => playSelected();
+$('fa-liar').onclick = () => callLiar();
+$('watch-prev').onclick = () => cycleWatch(1);
+$('watch-next').onclick = () => cycleWatch(-1);
+document.querySelector('.deck-hint').onclick = () => showDeck(!$('deck-info').classList.contains('show'));
+
+/** Every frame: the Play / LIAR buttons float just above your cards. */
+function placeFloatActions() {
+  const box = $('float-actions');
+  const on = (toggles.buttons || TOUCH) && G && G.myTurn && G.alive[G.me] && !G.readyPhase && !G.picking;
+  const pos = on ? world.fanScreen() : null;
+  box.classList.toggle('show', !!pos);
+  if (pos) {
+    box.style.left = pos.x + 'px';
+    box.style.top = pos.y + 'px';
+    const n = G.selected.size;
+    $('fa-play').disabled = !n || G.mustCall;
+    $('fa-play').textContent = n ? 'Play ' + n : 'Pick cards';
+    $('fa-liar').disabled = !G.canCall;
+    $('fa-liar').hidden = !G.canCall;
+    const aimed = !TOUCH && locked() ? aimedButton() : null;
+    for (const b of box.querySelectorAll('.fa-btn')) b.classList.toggle('aim', b === aimed);
+  }
+  $('watch-nav').classList.toggle('show', !!(G && G.alive && !G.alive[G.me]));
+}
+
+// touch: drag to look around, tap to pick a card / a shot
+let lastTouch = 0, touch = null;
+canvas.addEventListener('touchstart', (e) => {
+  lastTouch = performance.now();
+  if (!inGame() || menuOpen) return;
+  e.preventDefault();
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {}); // more room on a phone
+  }
+  const t = e.changedTouches[0];
+  if (!touch) touch = { id: t.identifier, x: t.clientX, y: t.clientY, x0: t.clientX, y0: t.clientY, t0: lastTouch };
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+  lastTouch = performance.now();
+  if (!touch || !inGame()) return;
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier !== touch.id) continue;
+    const s = 0.0035 * (0.25 + toggles.sens * 0.15);
+    world.addLook(-(t.clientX - touch.x) * s, -(t.clientY - touch.y) * s);
+    touch.x = t.clientX; touch.y = t.clientY;
+  }
+}, { passive: false });
+canvas.addEventListener('touchend', (e) => {
+  lastTouch = performance.now();
+  if (!touch) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier !== touch.id) continue;
+    const moved = Math.hypot(t.clientX - touch.x0, t.clientY - touch.y0);
+    if (moved < 12 && lastTouch - touch.t0 < 400 && inGame() && !menuOpen) {
+      // a tap: pick what is under the finger
+      const h = world.pickAtPoint(t.clientX / innerWidth * 2 - 1, -(t.clientY / innerHeight) * 2 + 1);
+      if (h && h.type === 'card') toggleCard(h.index);
+      else if (h && h.type === 'glass') pickGlass(h.index);
+    }
+    touch = null;
+  }
+});
+canvas.addEventListener('touchcancel', () => { touch = null; });
 
 // hold F: how many cards of each kind are in this game's deck (2 per rank per
 // seat, at least 8: bigger tables play with more cards)
@@ -606,7 +690,7 @@ function showDeck(on) {
 }
 addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') showDeck(false); });
 addEventListener('pointermove', (e) => {
-  if (!inGame() || menuOpen) return;
+  if (!inGame() || menuOpen || e.pointerType === 'touch') return;
   const s = mouseSens();
   world.addLook(-e.movementX * s, -e.movementY * s);
 });
@@ -902,6 +986,7 @@ function step(now) {
   world.update(dt);
   if (radio) radio.update();
   sfx.setListener(world.camera); // voices come from where each player sits
+  placeFloatActions();
   if (G) {
     sendLook(now);
     G.players.forEach((p, seat) => {

@@ -1415,6 +1415,19 @@ export class World {
     return this.frames[c].localToWorld(new V3(0, 1.4, SEAT_R));
   }
 
+  /** Screen position (px) just above your floating cards, or null when they are hidden. */
+  fanScreen() {
+    if (!this.myFan.visible) return null;
+    const p = this.myFan.getWorldPosition(new V3());
+    p.y += 0.1;
+    p.project(this.camera);
+    if (p.z > 1) return null;
+    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+  }
+
+  /** Picks whatever is under a screen point (NDC -1..1), e.g. a tap on a phone. */
+  pickAtPoint(x, y) { return this.pickAt(new THREE.Vector2(x, y)); }
+
   /** screen position (px) for the name tag of a chair, or null when not visible */
   tagPos(c) {
     const p = this.headPos(c);
@@ -1426,7 +1439,7 @@ export class World {
 
   /** Direction the local player is looking (world space). */
   viewDir(out = new V3()) {
-    const f = this.chairForward(this.dead && this.watch >= 0 ? this.watch : Math.max(this.me, 0));
+    const f = new V3(0, 0, -1).applyAxisAngle(UP, this.viewBase || 0); // the seat you look from (turns smoothly when spectating)
     out.copy(f).applyAxisAngle(UP, this.view.yaw);
     const side = new V3().crossVectors(out, UP).normalize();
     return out.applyAxisAngle(side, this.view.pitch);
@@ -1476,6 +1489,7 @@ export class World {
     }));
     this.view.yaw = 0; this.view.pitch = DEFAULT_PITCH;
     this.dead = false; this.followHeadUntil = 0; this.watch = -1;
+    this.viewBase = -Math.max(me, 0) * Math.PI * 2 / this.N;
     this.carry = null;
     this.setMyHand([]);
     this.stopPick();
@@ -1993,6 +2007,10 @@ export class World {
       this.camera.lookAt(this.camLook);
     } else {
       const c = this.charAt[this.me];
+      // spectating: the view turns with the camera as it flies to the next seat
+      const baseWant = -(this.dead && this.watch >= 0 ? this.watch : Math.max(this.me, 0)) * Math.PI * 2 / this.N;
+      if (this.dead) this.viewBase += Math.atan2(Math.sin(baseWant - this.viewBase), Math.cos(baseWant - this.viewBase)) * damp(4, dt);
+      else this.viewBase = baseWant;
       const dir = this.viewDir();
       let eye;
       if (this.dead && t < this.followHeadUntil && c) {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Ganggang's Bar</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/playfair-display-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
@@ -111,6 +111,16 @@
 
       <div id="tags"></div>
       <div id="crosshair" aria-hidden="true"><i></i></div>
+      <!-- optional buttons floating above your cards (Options), always on for touch -->
+      <div id="float-actions" class="float-actions">
+        <button id="fa-play" class="fa-btn play" disabled>Play</button>
+        <button id="fa-liar" class="fa-btn liar" disabled>Liar!</button>
+      </div>
+      <!-- out of the game: step through the other players' eyes (A / D) -->
+      <div id="watch-nav" class="watch-nav">
+        <button id="watch-prev" class="fa-btn" aria-label="Previous player">&#9664;<kbd>A</kbd></button>
+        <button id="watch-next" class="fa-btn" aria-label="Next player"><kbd>D</kbd>&#9654;</button>
+      </div>
       <div id="announce"><div id="announce-main"></div><div id="announce-sub"></div></div>
       <!-- ready vote before the first round: big, in front of the player -->
       <div id="ready-pop" class="ready-pop hidden"><button id="btn-ready" class="btn primary"><kbd>E</kbd><span id="ready-label">Ready up</span></button><div id="ready-count" class="ready-count"></div></div>
@@ -166,7 +176,10 @@
           </div>
         </div>
         <div class="opt-row">
-          <span class="opt-label">Mouse speed <b id="opt-sens-val">5</b></span>
+          <label class="switch"><input type="checkbox" id="opt-buttons"><i></i><span>Buttons above the cards</span></label>
+        </div>
+        <div class="opt-row">
+          <span class="opt-label"><span class="mouse-only">Mouse speed</span><span class="touch-only">Look speed</span> <b id="opt-sens-val">5</b></span>
           <input type="range" id="opt-sens" min="1" max="10" step="1" aria-label="Mouse sensitivity">
         </div>
 
@@ -176,6 +189,8 @@
         </div>
       </div>
     </div>
+
+    <div id="rotate" class="rotate"><div><b>&#8635;</b>Turn your phone sideways</div></div>
 
     <div id="end" class="overlay hidden">
       <div class="panel end-panel">

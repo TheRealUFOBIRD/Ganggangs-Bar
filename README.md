@@ -25,6 +25,10 @@ Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots c
 | Call liar | `Q` |
 | Show how many cards of each kind are in the deck | hold `F` |
 | Out of the game: watch through another player's eyes | `A` / `D` (back to your own seat: the previous view) |
+
+Options → **Buttons above the cards** shows Play / LIAR buttons floating over your hand (aim the dot at one and click).
+
+**Phones and tablets** are detected automatically (play in landscape): drag to look around, tap a card or a shot to pick it, and use the Play / LIAR buttons above your cards. Tap **Deck** for the card counts; when you are out, the arrow buttons switch between players.
 | Pick a shot | Aim at one of your glasses and click, or `1`–`6` |
 | Free the mouse | `Esc` |
 
