@@ -79,7 +79,7 @@ export class Net {
     if (this.hub) {
       if (msg.t === 'leave') { this.stopHosting('The host closed the table.'); this.deliver({ t: 'left' }); return; }
       if (msg.t === 'create' || msg.t === 'join') return;
-      this.hub.handle(this.local, msg);
+      this.hub.handle(this.local, structuredClone(msg));
       this.reportTable();
       return;
     }
@@ -148,7 +148,8 @@ export class Net {
     peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
     peer.on('connection', (c) => this.acceptGuest(c));
     this.hub = new Hub(code, () => {});
-    this.local = { id: 'host', send: (m) => this.deliver(m) };
+    // a copy, like the network would make: the game's own arrays (ready, hands) must not be shared with the client
+    this.local = { id: 'host', send: (m) => this.deliver(structuredClone(m)) };
     this.hub.handle(this.local, msg);
     this.listTimer = setInterval(() => this.reportTable(), LIST_EVERY_MS);
     this.reportTable();
