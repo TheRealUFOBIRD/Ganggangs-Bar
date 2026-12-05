@@ -1,5 +1,7 @@
 # Ganggang's Bar
 
+**Play it: https://therealufobird.github.io/Ganggangs-Bar/** (in the browser, on PC or phone; nothing to install)
+
 Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots can fill empty seats). A static three.js site that runs on GitHub Pages: players connect to each other directly (peer to peer), no game server needed. Voice lines, a narrator and a bartender bring the bar to life.
 
 ## Rules
@@ -25,18 +27,19 @@ Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots c
 | Call liar | `Q` |
 | Show how many cards of each kind are in the deck | hold `F` |
 | Out of the game: watch through another player's eyes | `A` / `D` (back to your own seat: the previous view) |
+| Pick a shot | Aim at one of your glasses and click, or `1`–`6` |
+| Ready up / back to the table after a game | `E` |
+| Free the mouse | `Esc` |
 
 Options → **Buttons above the cards** shows Play / LIAR buttons floating over your hand (aim the dot at one and click).
 
 **Phones and tablets** are detected automatically (upright or sideways): drag to look around, tap a card or a shot to pick it, and use the Play / LIAR buttons above your cards. Tap **Deck** for the card counts; when you are out, the arrow buttons switch between players.
-| Pick a shot | Aim at one of your glasses and click, or `1`–`6` |
-| Free the mouse | `Esc` |
 
 Every player sits on their own chair; where you look is sent to the others, so your character turns its head with you.
 
 ## Lobbies
 
-Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character by its profile picture (15 to choose from, listed in `src/roster.js`); the host can add or remove bots and starts the game.
+Open a table as public (listed for everyone) or private (code only), optionally with a password. In the lobby everyone picks a character by its profile picture (20 to choose from, listed in `src/roster.js`); the host can add or remove bots and starts the game.
 
 ### Adding a character
 
@@ -82,7 +85,7 @@ The game is plain static files (`index.html`, `style.css`, `dist/`, `assets/`), 
 
 1. Push the repository to GitHub (with the rebuilt `dist/game.js`).
 2. On GitHub open **Settings → Pages**, set **Source: Deploy from a branch**, branch **main**, folder **/ (root)**, and save.
-3. After a minute the game is live at `https://<user>.github.io/<repository>/`. Every later push updates it.
+3. After a minute the game is live at `https://<user>.github.io/<repository>/` (this one: https://therealufobird.github.io/Ganggangs-Bar/). Every later push to main updates it.
 
 How multiplayer works without a server:
 

@@ -1,7 +1,8 @@
 {
   "name": "ganggangs-bar",
   "version": "1.1.0",
-  "description": "Ganggang's Bar - an online multiplayer 3D bluffing card game",
+  "description": "Ganggang's Bar - an online multiplayer 3D bluffing card game (static site for GitHub Pages, peer-to-peer multiplayer)",
+  "homepage": "https://therealufobird.github.io/Ganggangs-Bar/",
   "private": true,
   "type": "module",
   "main": "server/server.js",
