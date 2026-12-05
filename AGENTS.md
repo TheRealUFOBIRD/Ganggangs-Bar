@@ -1,11 +1,11 @@
-# Notes for coding agents (Gemini in AI Studio, Claude, …)
+# Notes for coding agents
 
 This is a finished, working app. Change it in place; do not convert it to another framework (no React/Vite/TypeScript rewrite).
 
-- Start: `npm start` (= `node server/server.js`). The server listens on `process.env.PORT` (default 3000).
-- The client is plain ES modules in `src/`, bundled by esbuild into `dist/game.js` **automatically when the server starts** (`server/build.js`). After editing `src/`, restart the server; also commit the rebuilt `dist/game.js`.
-- `index.html` + `style.css` are served as-is. Static files are only served from `index.html`, `style.css`, `dist/` and `assets/`.
-- Game rules and bots: `server/game.js` (server-authoritative). Networking: `server/server.js` + `src/net.js` (WebSocket with session resume, long-poll fallback). Keep both transports working.
+- Hosting: **GitHub Pages**, static files only (`index.html`, `style.css`, `dist/`, `assets/`). There is no game server.
+- Multiplayer is peer to peer (WebRTC via PeerJS, `src/net.js`): the browser that opens a table runs it (`src/hub.js` lobby, `src/game.js` rules and bots); the others connect to it by the table code.
+- The client is plain ES modules in `src/`, bundled by esbuild into `dist/game.js`. After editing `src/` run `npm run build` (or `npm start`, which builds and serves http://localhost:3000) and **commit the rebuilt `dist/game.js`**: Pages serves it as it is.
 - 3D: `src/world.js` (scene, camera, animations), `src/characters.js` (GLB rigs posed with IK; models in `assets/models`).
-- Do not add API keys or external services; the game needs none.
-- **Size budget: keep the whole project under ~195 MB** (check with `npm run check-size`). AI Studio leaves files empty once a project grows past about 200 MB. Compress new 3D models before adding them (see README, "Adding a character"), and don't add big audio or image files without removing others.
+- The radio's song list is `assets/music/playlist.json` (add new songs there).
+- Do not add API keys or paid services.
+- Keep the project small (`npm run check-size`): GitHub Pages caps a site at 1 GB, and players download every asset. Compress new 3D models before adding them (see README, "Adding a character").

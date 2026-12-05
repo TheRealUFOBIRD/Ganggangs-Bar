@@ -20,7 +20,10 @@ export class Radio {
     this.audio.addEventListener('ended', () => this.next());
     this.audio.addEventListener('error', () => setTimeout(() => this.next(), 1500));
     this.level = 0;
-    this.load = fetch('api/music').then((r) => r.json()).then((list) => { this.list = list; }).catch(() => {});
+    // the song list is a static file (works on GitHub Pages): { file, title } per song
+    this.load = fetch('assets/music/playlist.json').then((r) => r.json())
+      .then((list) => { this.list = list.map((e) => ({ url: `assets/music/${encodeURIComponent(e.file)}`, title: e.title })); })
+      .catch(() => {});
   }
 
   /** Must run inside a user gesture. Shares the AudioContext with the sound effects. */

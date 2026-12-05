@@ -1,6 +1,6 @@
 # Ganggang's Bar
 
-Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots can fill empty seats). Plain Node.js server + three.js client, ready for Google AI Studio. Voice lines, a narrator and a bartender bring the bar to life.
+Online multiplayer, first-person 3D bluffing card game for 2–6 players (bots can fill empty seats). A static three.js site that runs on GitHub Pages: players connect to each other directly (peer to peer), no game server needed. Voice lines, a narrator and a bartender bring the bar to life.
 
 ## Rules
 
@@ -41,7 +41,7 @@ Open a table as public (listed for everyone) or private (code only), optionally 
 ### Adding a character
 
 1. Put the model in `assets/models/<id>.glb` and add an entry to `src/roster.js` (`rig: 'static'` for models without a skeleton).
-   Compress it first: Google AI Studio drops files once a project grows past roughly 200 MB, so keep models small.
+   Compress it first, so the game loads fast (GitHub Pages also caps a site at 1 GB).
    Rigged / static-as-is models: `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --instance false --palette false`.
    Models the game bends (`tpose` or `pose: 'sit'`): same, but `--compress false --weld false` (textures only, the geometry must stay unquantized).
 2. Run the server with `GG_DEV=1` and open `http://localhost:3000/?portraits=<id>` to render its profile picture into `assets/portraits/<id>.png` (`?portraits=1` renders all). `?cast=4,5,6,7` seats those characters at the menu table for a quick look.
@@ -53,18 +53,20 @@ npm install
 npm start
 ```
 
-Then open http://localhost:3000. Open it in several tabs to try multiplayer on one machine.
+Then open http://localhost:3000. Open it in several tabs to try multiplayer on one machine (needs an internet connection: players find each other through the PeerJS server).
 
-The server bundles `src/` into `dist/game.js` with esbuild every time it starts, so edits to `src/` go live on the next start. `dist/game.js` is also committed, so it still runs if esbuild is missing. `npm run build` only builds.
+The local server only serves the files, like GitHub Pages does, and bundles `src/` into `dist/game.js` with esbuild every time it starts. **Commit the rebuilt `dist/game.js`**: GitHub Pages serves it as it is. `npm run build` only builds.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `server/server.js` | Web server, lobbies (public / password), WebSocket with reconnect + long-poll fallback, music list, static files |
-| `server/game.js` | The rules and the bots. The server is authoritative; clients only ever receive their own hand |
-| `server/build.js` | esbuild step run at start-up |
-| `src/main.js` | Menus, lobby, first-person controls, HUD, and the player for server events |
+| `server/server.js` | Local test server: builds the bundle and serves the files (plus the portrait tool) |
+| `server/build.js` | esbuild step: `src/` → `dist/game.js` |
+| `src/net.js` | Multiplayer over WebRTC (PeerJS): hosting a table, joining by code, the open-tables list, reconnects |
+| `src/hub.js` | The table: lobby, seats, password, bots. Runs in the host's browser |
+| `src/game.js` | The rules and the bots, run by the host. Players only ever receive their own hand |
+| `src/main.js` | Menus, lobby, first-person controls, HUD, and the player for game events |
 | `src/world.js` | 3D bar, furniture, lighting, shaders, first-person camera, card and glass animations |
 | `src/characters.js` | Loads the rigged GLB characters; IK posing, head look, ragdoll |
 | `src/textures.js` | All textures (cards, signs, posters…) painted on canvases at start-up |
@@ -74,21 +76,21 @@ The server bundles `src/` into `dist/game.js` with esbuild every time it starts,
 | `assets/music/` | Radio songs (32 kbps mono Opus in WebM) + `playlist.json` with display titles |
 | `assets/fonts/` | Playfair Display + Barlow (SIL Open Font License) |
 
-## Hosting on Google AI Studio
+## Hosting on GitHub Pages
 
-AI Studio's Build mode runs a Node.js server next to the page and deploys it to Cloud Run.
+The game is plain static files (`index.html`, `style.css`, `dist/`, `assets/`), so GitHub Pages can host it:
 
-1. In AI Studio open **Build**, and in the prompt box use **Add files (+) → Import from GitHub** with this repository.
-2. Tell the agent: *"This is a finished Node.js app. Do not rewrite it. Install dependencies and start it with `npm start`; the server listens on the `PORT` environment variable."*
-3. Test in the preview, opening it in two tabs to check multiplayer.
-4. Publish/deploy. You get a Cloud Run URL to share.
+1. Push the repository to GitHub (with the rebuilt `dist/game.js`).
+2. On GitHub open **Settings → Pages**, set **Source: Deploy from a branch**, branch **main**, folder **/ (root)**, and save.
+3. After a minute the game is live at `https://<user>.github.io/<repository>/`. Every later push updates it.
 
-Notes:
+How multiplayer works without a server:
 
-- Lobbies live in the server's memory. On Cloud Run set **maximum instances to 1**, otherwise players can land on different instances and not find each other's lobbies. A restart ends running games.
-- No database and no API keys are needed.
-- If WebSockets are blocked by a proxy, the client falls back to HTTP long-polling automatically.
-- Mouse lock may be blocked inside AI Studio's preview iframe; dragging to look still works there.
+- **Opening a table**: your browser runs the table (lobby, bots, rules) and gets a 4-letter code. The other players' browsers connect straight to yours (WebRTC). The free PeerJS cloud server only introduces the browsers to each other; no account or key is needed.
+- **The host's tab must stay open.** If the host closes it, the table ends for everyone ("The host closed the table"). A player whose connection drops for a moment (phone screen locked) gets their seat back if they return within 20 seconds; otherwise a bot plays it out.
+- **Open tables list**: one of the players' browsers keeps the list of public tables; hosts report to it every few seconds. If that browser closes, the next one takes over, so the list may be empty for a few seconds.
+- Invite links (`?code=ABCD`) work as before.
+- A few strict networks (some offices, schools) block direct connections between browsers; joining fails there.
 
 ## Assets
 

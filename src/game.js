@@ -1,6 +1,6 @@
 // Authoritative game engine. One instance per running match.
 // Clients only ever learn their own hand; everything else arrives as events.
-import { ROSTER } from '../src/roster.js';
+import { ROSTER } from './roster.js';
 
 const RANKS = ['A', 'K', 'Q'];
 // 2 of each rank per seat: 24 cards (8 per rank) for up to 4 players,
